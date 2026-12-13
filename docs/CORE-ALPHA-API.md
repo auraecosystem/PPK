@@ -113,12 +113,14 @@ payload SHA-256 digest, declared author claims, and previous-event hash. Events
 are appended in the same SQLite transaction as each knowledge write. The HTTP
 API does not allow clients to inject events.
 
-Actor claims are explicitly marked `unverified`: caller authentication and
-proof that a named contributor performed a write are not implemented. The hash
-chain detects changed event content and broken ordering, but is not a digital
-signature, trusted timestamp, external anchor, or protection against a privileged
-operator rewriting the entire database and recomputing the chain. Coverage is
-limited to knowledge creation and revision.
+New knowledge events record the authenticated API credential subject, role, and
+optional contributor ID separately from the author claims in the submitted record.
+This authenticates possession of a configured bearer token; it does not prove a
+natural person's identity. Historical events created before authentication remain
+marked `unverified`. The hash chain detects changed event content and broken
+ordering, but is not a digital signature, trusted timestamp, external anchor, or
+protection against a privileged operator rewriting the entire database and
+recomputing the chain. Coverage is limited to knowledge creation and revision.
 
 
 ## PostgreSQL configuration
@@ -135,8 +137,9 @@ revision, and provenance-chain verification. The adapter is intentionally
 limited to SQL patterns used by this API, not a general database abstraction.
 
 For deployment, use TLS, least-privilege credentials, backups, and restore tests.
-Do not commit database credentials. Authentication, authorization, connection
-pooling, rate limiting, monitoring, and operational hardening remain future work.
+Do not commit database credentials or bearer tokens. Authentication is now
+available through configured bearer-token roles; connection pooling, rate limiting,
+monitoring, and operational hardening remain future work.
 
 
 ## Authentication and role-based access (0.6.0)
