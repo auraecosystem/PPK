@@ -29,37 +29,49 @@ PPK is not a claim that all published material is true. Public availability, pop
 
 ## Project status
 
-PPK is in its **foundation / specification stage**. The architecture and schemas are proposals under active development; production services, public datasets, AI capabilities, and verification workflows must not be assumed to exist until implemented and tested.
+PPK has completed its initial specification and schema foundation. **Core Alpha 0.1.0 now includes an executable REST API** for validating, creating, retrieving, listing, and revising public knowledge records. The service currently uses SQLite and validates every submitted record against the published JSON Schema.
+
+This is an early development release. Authentication, private workspaces, PostgreSQL deployment, moderation, notebook execution, semantic search, graph services, and AI retrieval are not yet implemented.
 
 ## Repository map
 
 - `docs/Buildup.mkdn` — original foundational project buildup.
 - `SPECIFICATION/` — normative and explanatory system specifications.
 - `schemas/` — machine-readable data contracts.
-- `tests/` — schema and contract validation.
+- `backend/ppk_api/` — FastAPI service and SQLite persistence.
+- `tests/` — schema and API contract tests.
+- `docs/CORE-ALPHA-API.md` — local setup, endpoints, and current boundaries.
 - `ROADMAP.md` — phased delivery plan.
 - `.github/workflows/` — continuous integration.
+
+## Run the API locally
+
+Use Python 3.12 or newer:
+
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements-dev.txt
+    uvicorn backend.ppk_api.main:app --reload
+
+The API is served at http://127.0.0.1:8000. OpenAPI documentation is available at /docs. Set PPK_DATABASE_PATH to select a different SQLite database file.
+
+## Core Alpha capabilities
+
+- Persistent PPK knowledge identifiers.
+- JSON Schema validation for knowledge records.
+- Public record creation, retrieval, and listing.
+- Domain filtering and bounded pagination.
+- Revision snapshots and optimistic concurrency checks.
+- Provenance, evidence, authorship, licensing, and verification metadata retained in each record.
+- Automated schema and API tests in GitHub Actions.
 
 ## Start here
 
 1. Read [the core specification](SPECIFICATION/PPK-CORE-001.md).
 2. Review [the architecture](SPECIFICATION/ARCHITECTURE.md).
 3. Understand the [knowledge object model](SPECIFICATION/KNOWLEDGE-MODEL.md).
-4. Review [contribution guidance](CONTRIBUTING.md).
-5. Check the [roadmap](ROADMAP.md).
-
-## Initial development scope
-
-The first milestone, **PPK Core Alpha 0.1.0**, focuses on stable foundations:
-
-- A versioned universal knowledge record schema.
-- Persistent identifier conventions.
-- Provenance and evidence data structures.
-- Explicit verification states.
-- Automated schema validation in CI.
-- Documentation and contribution governance.
-
-A backend, database, public explorer, notebook execution environment, and AI retrieval service are subsequent milestones.
+4. Read the [Core Alpha API guide](docs/CORE-ALPHA-API.md).
+5. Review [contribution guidance](CONTRIBUTING.md) and the [roadmap](ROADMAP.md).
 
 ## Contributing
 
