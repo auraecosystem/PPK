@@ -146,7 +146,24 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Require curator-or-higher credentials for contributor registry mutations.
 - [x] Bind contributor-role knowledge writes to the token's registered contributor identity.
 - [x] Include authenticated credential subject and role in knowledge provenance events.
-- [ ] Add persistent account lifecycle, interactive login, MFA, OAuth/OIDC, and self-service credential management.
+- [x] Add persistent API credential issue, list, revoke, rotate, and lifecycle event endpoints.\n- [ ] Add interactive login, MFA, OAuth/OIDC, and self-service human account management.
 - [ ] Add rate limiting, abuse monitoring, and operational secret rotation automation.
 
 **Exit criteria:** Anonymous reads remain public; writes require valid bearer credentials with sufficient role; contributor credentials cannot attribute knowledge to a different PPK contributor ID. This milestone does not implement human identity proof or full user accounts.
+
+
+## Phase 2.5 — Persistent API credential lifecycle (Core Alpha 0.7.0)
+
+**Goal:** Manage bearer credentials without requiring an environment redeploy for every issue, rotation, or revocation.
+
+- [x] Persist credential digests and metadata in SQLite and PostgreSQL.
+- [x] Issue credentials with one-time plaintext disclosure.
+- [x] List credential metadata without exposing digests or secrets.
+- [x] Revoke managed credentials and enforce revocation on the next request.
+- [x] Rotate credentials atomically while preserving subject and role.
+- [x] Record append-only credential lifecycle events.
+- [x] Preserve environment-configured credentials as bootstrap credentials.
+- [ ] Add rate limiting, alerting, and automated secret-manager integration.
+- [ ] Add interactive human accounts, MFA, OAuth/OIDC, and tenant isolation.
+
+**Exit criteria:** Admins can issue, inspect, revoke, and rotate managed API credentials; only digests persist; revoked credentials fail authentication; lifecycle actions are auditable. This is not an interactive account system or production-launch approval.
