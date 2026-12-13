@@ -110,10 +110,10 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Append system-generated events atomically with knowledge creation and revision.
 - [x] Include canonical payload digests, sequence numbers, timestamps, subject revisions, and previous-event hashes.
 - [x] Expose read-only event listing and chain verification endpoints.
-- [x] Mark actor claims unverified until authentication exists.
+- [x] Mark legacy actor claims unverified and distinguish authenticated credential actors.
 - [ ] Add signed events and externally anchored checkpoints.
 - [ ] Extend coverage to source/contributor changes, reviews, moderation, and administrative actions.
-- [ ] Add authenticated actor attribution and authorization controls.
+- [x] Add authenticated API credential actor attribution and write authorization.
 
 **Exit criteria:** Knowledge writes create an inspectable hash chain; verification detects modified event content or broken ordering. This does not provide non-repudiation or protection from a privileged database operator.
 
@@ -128,6 +128,25 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Add PostgreSQL 16 CI integration coverage for migration idempotency, record lifecycle, and provenance verification.
 - [ ] Add connection pooling and operational health checks.
 - [ ] Add automated backup, restore, and migration rollback procedures.
-- [ ] Add authentication, authorization, and tenant isolation before private data is accepted.
+- [x] Add authentication and authorization for public write operations.
+- [ ] Add tenant isolation before private data is accepted.
 
 **Exit criteria:** The same public knowledge API can run against SQLite or PostgreSQL, and PostgreSQL schema migrations are applied once and verified in CI. This is not a production-launch approval.
+
+
+## Phase 2.4 — Authentication and role-based access (Core Alpha 0.6.0)
+
+**Goal:** Protect mutation endpoints with scoped, revocable bearer credentials and bind contributor writes to registered attribution identities.
+
+- [x] Add digest-only API token configuration with optional expiry.
+- [x] Define reader, contributor, curator, and admin roles.
+- [x] Keep public read endpoints accessible without credentials.
+- [x] Fail closed for write operations when credentials are not configured.
+- [x] Require contributor-or-higher credentials for knowledge and source mutations.
+- [x] Require curator-or-higher credentials for contributor registry mutations.
+- [x] Bind contributor-role knowledge writes to the token's registered contributor identity.
+- [x] Include authenticated credential subject and role in knowledge provenance events.
+- [ ] Add persistent account lifecycle, interactive login, MFA, OAuth/OIDC, and self-service credential management.
+- [ ] Add rate limiting, abuse monitoring, and operational secret rotation automation.
+
+**Exit criteria:** Anonymous reads remain public; writes require valid bearer credentials with sufficient role; contributor credentials cannot attribute knowledge to a different PPK contributor ID. This milestone does not implement human identity proof or full user accounts.

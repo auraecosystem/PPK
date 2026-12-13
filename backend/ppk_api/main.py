@@ -19,7 +19,9 @@ from urllib.parse import urlparse
 import psycopg
 from psycopg.rows import dict_row
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
+
+from backend.ppk_api.auth import AuthPrincipal, load_token_records, require_role
 from jsonschema import Draft202012Validator, FormatChecker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -146,7 +148,7 @@ def initialize_database(db_path: str) -> None:
         connection.commit()
 
 
-def append_provenance_event(connection: Any, *, subject_id: str, revision: int, event_type: str, record: dict[str, Any], timestamp: str) -> dict[str, Any]:
+def append_provenance_event(connection: Any, *, subject_id: str, revision: int, event_type: str, record: dict[str, Any], timestamp: str, actor: AuthPrincipal | None = None) -> dict[str, Any]:
     if getattr(connection, "is_postgres", False):
         connection.execute("SELECT pg_advisory_xact_lock(7412052026)")
     previous = connection.execute("SELECT sequence, event_hash FROM provenance_events ORDER BY sequence DESC LIMIT 1").fetchone()
@@ -156,7 +158,8 @@ def append_provenance_event(connection: Any, *, subject_id: str, revision: int, 
     payload = {
         "sequence": sequence, "timestamp": timestamp, "event_type": event_type,
         "subject_id": subject_id, "subject_revision": revision,
-        "actor_claims": actor_claims, "actor_attribution": "unverified",
+        "actor_claims": actor_claims, "actor_attribution": "authenticated_api_credential" if actor else "unverified",
+        "actor_identity": actor.event_identity() if actor else None,
         "payload_sha256": hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
         "previous_hash": previous_hash,
     }
@@ -182,8 +185,10 @@ def verify_provenance_chain(connection: Any) -> dict[str, Any]:
 def create_app(
     db_path: str | Path | None = None,
     schema_path: str | Path | None = None,
+    auth_tokens: list[dict[str, Any]] | None = None,
 ) -> FastAPI:
     database = str(db_path or os.environ.get("PPK_DATABASE_URL") or os.environ.get("PPK_DATABASE_PATH", "ppk.sqlite3"))
+    token_records = load_token_records(os.environ.get("PPK_API_TOKENS"), auth_tokens)
     schema_file = Path(schema_path or os.environ.get("PPK_SCHEMA_PATH", DEFAULT_SCHEMA))
     schema = json.loads(schema_file.read_text(encoding="utf-8"))
     contributor_schema = json.loads(DEFAULT_CONTRIBUTOR_SCHEMA.read_text(encoding="utf-8"))
@@ -196,13 +201,14 @@ def create_app(
 
     app = FastAPI(
         title="Project Public Knowledge API",
-        version="0.5.0",
+        version="0.6.0",
         description=(
             "PPK Core Alpha API for public, versioned knowledge records and evidence sources. "
             "Verification labels describe review state; they are not guarantees of truth."
         ),
         openapi_tags=[
             {"name": "system", "description": "Service health and capability."},
+            {"name": "authentication", "description": "Bearer-token identity and role information."},
             {"name": "knowledge", "description": "Public knowledge records and revision history."},
             {"name": "sources", "description": "Evidence-source metadata and revision history."},
             {"name": "contributors", "description": "Public contributor identities and attribution history."},
@@ -213,6 +219,23 @@ def create_app(
     @app.on_event("startup")
     def startup() -> None:
         initialize_database(database)
+
+    def validate_authenticated_author(record: dict[str, Any], principal: AuthPrincipal) -> None:
+        if principal.role != "contributor":
+            return
+        contributor_id = principal.contributor_id
+        with closing(connect(database)) as connection:
+            registered = connection.execute(
+                "SELECT 1 FROM contributors WHERE id = ?", (contributor_id,)
+            ).fetchone()
+        if registered is None:
+            raise HTTPException(status_code=403, detail={"code": "contributor_identity_not_registered"})
+        authors = record.get("authors", [])
+        if not any(author.get("identifier") == contributor_id for author in authors):
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "authenticated_contributor_must_be_attributed", "contributor_id": contributor_id},
+            )
 
     def validate_record(record: dict[str, Any]) -> None:
         errors = sorted(validator.iter_errors(record), key=lambda error: list(error.path))
@@ -306,9 +329,13 @@ def create_app(
                 detail={"code": "invalid_evidence_source", "errors": errors},
             )
 
+    @app.get("/v1/auth/me", tags=["authentication"])
+    def auth_me(principal: AuthPrincipal = Depends(require_role(token_records, "reader"))) -> dict[str, Any]:
+        return {"subject": principal.subject, "role": principal.role, "contributor_id": principal.contributor_id}
+
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "ppk-api", "version": "0.5.0"}
+        return {"status": "ok", "service": "ppk-api", "version": "0.6.0"}
 
     @app.get("/v1/provenance/events", tags=["provenance"])
     def list_provenance_events(limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0)) -> dict[str, Any]:
@@ -323,8 +350,9 @@ def create_app(
             return verify_provenance_chain(connection)
 
     @app.post("/v1/knowledge", status_code=201, tags=["knowledge"])
-    def create_knowledge(record: dict[str, Any], response: Response) -> dict[str, Any]:
+    def create_knowledge(record: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(token_records, "contributor"))) -> dict[str, Any]:
         validate_record(record)
+        validate_authenticated_author(record, principal)
         validate_references(record)
         now = utc_now()
         payload = json.dumps(record, ensure_ascii=False, sort_keys=True)
@@ -339,7 +367,7 @@ def create_app(
                     "INSERT INTO knowledge_revisions (id, revision, record_json, recorded_at) VALUES (?, 1, ?, ?)",
                     (record["id"], payload, now),
                 )
-                append_provenance_event(connection, subject_id=record["id"], revision=1, event_type="knowledge.created", record=record, timestamp=now)
+                append_provenance_event(connection, subject_id=record["id"], revision=1, event_type="knowledge.created", record=record, timestamp=now, actor=principal)
                 connection.commit()
         except (sqlite3.IntegrityError, psycopg.IntegrityError):
             raise HTTPException(
@@ -477,10 +505,12 @@ def create_app(
         record: dict[str, Any],
         response: Response,
         expected_revision: int = Query(ge=1),
+        principal: AuthPrincipal = Depends(require_role(token_records, "contributor")),
     ) -> dict[str, Any]:
         if record.get("id") != record_id:
             raise HTTPException(status_code=400, detail={"code": "immutable_identifier"})
         validate_record(record)
+        validate_authenticated_author(record, principal)
         validate_references(record)
         now = utc_now()
         with closing(connect(database)) as connection:
@@ -516,7 +546,7 @@ def create_app(
                 "INSERT INTO knowledge_revisions (id, revision, record_json, recorded_at) VALUES (?, ?, ?, ?)",
                 (record_id, next_revision, payload, now),
             )
-            append_provenance_event(connection, subject_id=record_id, revision=next_revision, event_type="knowledge.revised", record=record, timestamp=now)
+            append_provenance_event(connection, subject_id=record_id, revision=next_revision, event_type="knowledge.revised", record=record, timestamp=now, actor=principal)
             connection.commit()
         response.headers["ETag"] = f'"{next_revision}"'
         return {
@@ -527,7 +557,7 @@ def create_app(
         }
 
     @app.post("/v1/contributors", status_code=201, tags=["contributors"])
-    def create_contributor(contributor: dict[str, Any], response: Response) -> dict[str, Any]:
+    def create_contributor(contributor: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(token_records, "curator"))) -> dict[str, Any]:
         validate_contributor(contributor)
         now = utc_now()
         payload = json.dumps(contributor, ensure_ascii=False, sort_keys=True)
@@ -620,6 +650,7 @@ def create_app(
         contributor: dict[str, Any],
         response: Response,
         expected_revision: int = Query(ge=1),
+        principal: AuthPrincipal = Depends(require_role(token_records, "curator")),
     ) -> dict[str, Any]:
         if contributor.get("id") != contributor_id:
             raise HTTPException(status_code=400, detail={"code": "immutable_identifier"})
@@ -664,7 +695,7 @@ def create_app(
         }
 
     @app.post("/v1/sources", status_code=201, tags=["sources"])
-    def create_source(source: dict[str, Any], response: Response) -> dict[str, Any]:
+    def create_source(source: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(token_records, "contributor"))) -> dict[str, Any]:
         validate_source(source)
         now = utc_now()
         payload = json.dumps(source, ensure_ascii=False, sort_keys=True)
@@ -761,6 +792,7 @@ def create_app(
         source: dict[str, Any],
         response: Response,
         expected_revision: int = Query(ge=1),
+        principal: AuthPrincipal = Depends(require_role(token_records, "contributor")),
     ) -> dict[str, Any]:
         if source.get("id") != source_id:
             raise HTTPException(status_code=400, detail={"code": "immutable_identifier"})

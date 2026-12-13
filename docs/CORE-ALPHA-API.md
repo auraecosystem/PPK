@@ -1,7 +1,7 @@
-# PPK Core Alpha API (0.5.0)
+# PPK Core Alpha API (0.6.0)
 
-This release adds PostgreSQL persistence and versioned SQL migrations while
-retaining SQLite for local development. It remains an early development service,
+This release adds bearer-token authentication and role-based access to write
+operations while retaining public read access. It remains an early development service,
 not a complete knowledge platform or a truth-verification system.
 
 ## Run locally
@@ -62,8 +62,8 @@ Contributor IDs use the ppk:contributor/... namespace. Contributor records
 support people, organizations, AI systems, and unknown attribution identities.
 They may include declared external identifiers, affiliations, profile URLs,
 and attribution notes. These are public attribution claims, not verified facts.
-The API does not prove identity ownership, authenticate account holders, or
-verify affiliations. Do not store private contact details or credentials.
+The public contributor registry does not prove identity ownership or verify
+affiliations. Account authentication is separate from these attribution claims.
 
 ## Discovery endpoint
 
@@ -87,9 +87,9 @@ source metadata, and contributor identities maintain separate revision histories
 ## Scope and security boundaries
 
 Core Alpha accepts public records only. Restricted and private visibility values
-are rejected because authentication, authorization, and private workspaces are
-not implemented. Do not place confidential, personal, regulated, or otherwise
-sensitive material in this service.
+are rejected because private workspaces and tenant isolation are not implemented.
+Do not place confidential, personal, regulated, or otherwise sensitive material
+in this service.
 
 The API does not fetch user-supplied URLs. Verification status and contributor
 claims are stored as declared; neither is a guarantee of truth or identity.
@@ -98,9 +98,9 @@ adjudication are not implemented.
 
 SQLite remains suitable for local development. PostgreSQL persistence and a
 versioned migration runner are available, with PostgreSQL 16 integration tests
-in CI. This is not a production-readiness claim: authentication, authorization,
-rate limiting, abuse controls, backups, secret management, connection pooling,
-monitoring, restore drills, and deployment hardening remain required.
+in CI. This is not a production-readiness claim: rate limiting, abuse controls, backups,
+secret management, connection pooling, monitoring, restore drills, and deployment
+hardening remain required.
 
 
 ## Append-only provenance event ledger
@@ -113,12 +113,14 @@ payload SHA-256 digest, declared author claims, and previous-event hash. Events
 are appended in the same SQLite transaction as each knowledge write. The HTTP
 API does not allow clients to inject events.
 
-Actor claims are explicitly marked `unverified`: caller authentication and
-proof that a named contributor performed a write are not implemented. The hash
-chain detects changed event content and broken ordering, but is not a digital
-signature, trusted timestamp, external anchor, or protection against a privileged
-operator rewriting the entire database and recomputing the chain. Coverage is
-limited to knowledge creation and revision.
+New knowledge events record the authenticated API credential subject, role, and
+optional contributor ID separately from the author claims in the submitted record.
+This authenticates possession of a configured bearer token; it does not prove a
+natural person's identity. Historical events created before authentication remain
+marked `unverified`. The hash chain detects changed event content and broken
+ordering, but is not a digital signature, trusted timestamp, external anchor, or
+protection against a privileged operator rewriting the entire database and
+recomputing the chain. Coverage is limited to knowledge creation and revision.
 
 
 ## PostgreSQL configuration
@@ -135,5 +137,43 @@ revision, and provenance-chain verification. The adapter is intentionally
 limited to SQL patterns used by this API, not a general database abstraction.
 
 For deployment, use TLS, least-privilege credentials, backups, and restore tests.
-Do not commit database credentials. Authentication, authorization, connection
-pooling, rate limiting, monitoring, and operational hardening remain future work.
+Do not commit database credentials or bearer tokens. Authentication is now
+available through configured bearer-token roles; connection pooling, rate limiting,
+monitoring, and operational hardening remain future work.
+
+
+## Authentication and role-based access (0.6.0)
+
+Mutation routes require an HTTP Bearer token. Public GET routes remain public.
+When `PPK_API_TOKENS` is empty or absent, mutation routes fail closed with
+HTTP 503 (`authentication_not_configured`).
+
+The environment variable is a JSON array of entries with these fields:
+
+- `token_sha256`: lowercase SHA-256 digest of the bearer token.
+- `subject`: stable credential subject (for example, `service:ingestion`).
+- `role`: `reader`, `contributor`, `curator`, or `admin`.
+- `contributor_id`: required for contributor-role credentials.
+- `expires_at`: optional timezone-aware ISO-8601 timestamp.
+
+Use `python scripts/issue_api_token.py` to issue a random token and its
+digest-only configuration entry. Keep the plaintext token in a secret manager;
+do not commit it. Remove a digest from configuration and redeploy to revoke it.
+
+Role permissions:
+- reader: authenticated identity inspection; public reads.
+- contributor: create/update knowledge records and evidence sources.
+- curator: contributor permissions plus create/update contributor registry entries.
+- admin: all permissions above.
+
+A contributor credential is tied to a registered `ppk:contributor/...` identity.
+Knowledge writes by that role must include that exact identity in the record's
+authors list. The provenance ledger records the credential subject, role, and
+contributor ID separately from author claims.
+
+This is bearer API-key authentication, not interactive accounts, password
+login, OAuth/OIDC, MFA, or proof that the credential subject is a real person.
+Curator/admin subjects are trusted service/operator labels supplied by the
+deployment configuration. Contributor identity profiles remain attribution
+records, not identity verification. Private workspaces and tenant isolation
+remain out of scope.
