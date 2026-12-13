@@ -59,11 +59,13 @@ class KnowledgeApiTests(unittest.TestCase):
 
     def test_public_reads_remain_open_but_writes_require_credentials(self):
         anonymous = TestClient(create_app(Path(self.temp_dir.name) / "anonymous.sqlite3", auth_tokens=[]))
+        anonymous.__enter__()
         self.assertEqual(anonymous.get("/health").status_code, 200)
         self.assertEqual(anonymous.get("/v1/knowledge").status_code, 200)
         denied = anonymous.post("/v1/knowledge", json=self.record())
         self.assertEqual(denied.status_code, 503)
         self.assertEqual(denied.json()["detail"]["code"], "authentication_not_configured")
+        anonymous.__exit__(None, None, None)
 
     def test_invalid_bearer_token_is_rejected(self):
         anonymous = TestClient(self.client.app, headers={"Authorization": "Bearer not-a-valid-token"})
@@ -75,16 +77,19 @@ class KnowledgeApiTests(unittest.TestCase):
         reader_token = "ppk-test-reader-token"
         config = [{"token_sha256": hashlib.sha256(reader_token.encode()).hexdigest(), "subject": "test:reader", "role": "reader"}]
         reader = TestClient(create_app(Path(self.temp_dir.name) / "reader.sqlite3", auth_tokens=config), headers={"Authorization": f"Bearer {reader_token}"})
+        reader.__enter__()
         self.assertEqual(reader.get("/v1/knowledge").status_code, 200)
         denied = reader.post("/v1/knowledge", json=self.record())
         self.assertEqual(denied.status_code, 403)
         self.assertEqual(denied.json()["detail"]["code"], "insufficient_role")
+        reader.__exit__(None, None, None)
 
     def test_contributor_token_must_match_registered_author_identity(self):
         contributor_token = "ppk-test-contributor-token"
         contributor_id = "ppk:contributor/api-test-author"
         config = [{"token_sha256": hashlib.sha256(contributor_token.encode()).hexdigest(), "subject": "test:author", "role": "contributor", "contributor_id": contributor_id}]
         client = TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {contributor_token}"})
+        client.__enter__()
         record = self.record()
         denied = client.post("/v1/knowledge", json=record)
         self.assertEqual(denied.status_code, 403)
@@ -94,6 +99,7 @@ class KnowledgeApiTests(unittest.TestCase):
         self.assertEqual(accepted.status_code, 201)
         event = self.client.get("/v1/provenance/events").json()["items"][0]
         self.assertEqual(event["actor_identity"]["contributor_id"], contributor_id)
+        client.__exit__(None, None, None)
 
     def test_expired_token_is_rejected(self):
         expired_token = "ppk-test-expired-token"
