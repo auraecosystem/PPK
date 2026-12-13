@@ -1,4 +1,4 @@
-# PPK Core Alpha API (0.3.0)
+# PPK Core Alpha API (0.4.0)
 
 This release adds a versioned contributor registry and runtime referential-integrity
 checks to the public knowledge API. It remains an early development service,
@@ -98,3 +98,21 @@ SQLite is suitable for local development and early contract testing. A managed
 PostgreSQL deployment, authentication, authorization, rate limiting, abuse
 controls, backups, migration management, and operational monitoring are
 required before a production public launch.
+
+
+## Append-only provenance event ledger
+
+- GET /v1/provenance/events — list system-generated knowledge creation and revision events.
+- GET /v1/provenance/verify — recompute the event hash chain and report the first detected integrity failure.
+
+Events contain the knowledge ID and revision, event type, timestamp, canonical
+payload SHA-256 digest, declared author claims, and previous-event hash. Events
+are appended in the same SQLite transaction as each knowledge write. The HTTP
+API does not allow clients to inject events.
+
+Actor claims are explicitly marked `unverified`: caller authentication and
+proof that a named contributor performed a write are not implemented. The hash
+chain detects changed event content and broken ordering, but is not a digital
+signature, trusted timestamp, external anchor, or protection against a privileged
+operator rewriting the entire database and recomputing the chain. Coverage is
+limited to knowledge creation and revision.
