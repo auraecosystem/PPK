@@ -1,7 +1,7 @@
-# PPK Core Alpha API (0.2.0)
+# PPK Core Alpha API (0.3.0)
 
-This release adds an evidence-source registry and basic lexical discovery to
-the versioned public knowledge API. It remains an early development service,
+This release adds a versioned contributor registry and runtime referential-integrity
+checks to the public knowledge API. It remains an early development service,
 not a complete knowledge platform or a truth-verification system.
 
 ## Run locally
@@ -26,6 +26,14 @@ is available at /docs and the machine-readable contract at /openapi.json.
 - PUT /v1/knowledge/{id}?expected_revision=N — create a new immutable revision.
 - GET /v1/knowledge/{id}/revisions — inspect the revision history.
 
+Knowledge records are checked against schemas/knowledge.schema.json. If an
+evidence entry contains source_ids, every referenced ppk:source/... identifier
+must already exist in the source registry. If an author identifier begins with
+ppk:contributor/, it must already exist in the contributor registry. Unresolved
+references receive HTTP 422 with code unresolved_knowledge_references. Ordinary
+external author identifiers that do not use the PPK contributor namespace remain
+permitted.
+
 ## Evidence-source endpoints
 
 - POST /v1/sources — register a source with a persistent ppk:source/... ID.
@@ -38,6 +46,22 @@ Source metadata supports a type, title, HTTP(S) URL, DOI, publisher, publication
 date, access date, and license. The registry records metadata; it does not
 download, archive, independently authenticate, or certify the referenced work.
 Source IDs are stable and cannot be changed during updates.
+
+## Contributor endpoints
+
+- POST /v1/contributors — register a contributor matching
+  schemas/contributor.schema.json.
+- GET /v1/contributors — list contributors; supports limit and offset.
+- GET /v1/contributors/{id} — retrieve a contributor identity.
+- PUT /v1/contributors/{id}?expected_revision=N — revise contributor metadata.
+- GET /v1/contributors/{id}/revisions — inspect contributor revision history.
+
+Contributor IDs use the ppk:contributor/... namespace. Contributor records
+support people, organizations, AI systems, and unknown attribution identities.
+They may include declared external identifiers, affiliations, profile URLs,
+and attribution notes. These are public attribution claims, not verified facts.
+The API does not prove identity ownership, authenticate account holders, or
+verify affiliations. Do not store private contact details or credentials.
 
 ## Discovery endpoint
 
@@ -55,8 +79,8 @@ capability.
 
 The create response starts at revision 1. Updates require the current revision
 number. A stale update receives HTTP 409 instead of overwriting newer work.
-Responses include an ETag reflecting the current revision. Source metadata and
-knowledge records maintain separate revision histories.
+Responses include an ETag reflecting the current revision. Knowledge records,
+source metadata, and contributor identities maintain separate revision histories.
 
 ## Scope and security boundaries
 
@@ -65,14 +89,10 @@ are rejected because authentication, authorization, and private workspaces are
 not implemented. Do not place confidential, personal, regulated, or otherwise
 sensitive material in this service.
 
-Knowledge records are checked against schemas/knowledge.schema.json, including
-JSON Schema date-time and URI formats. Evidence-source metadata is checked for
-required fields, identifier shape, source type, and safe HTTP(S) URL scheme.
-The API does not fetch user-supplied URLs.
-
-Verification status is stored as declared; it is not a guarantee of truth.
-AI-assisted review, source authentication, moderation, and evidence adjudication
-are not implemented.
+The API does not fetch user-supplied URLs. Verification status and contributor
+claims are stored as declared; neither is a guarantee of truth or identity.
+AI-assisted review, external identity verification, moderation, and evidence
+adjudication are not implemented.
 
 SQLite is suitable for local development and early contract testing. A managed
 PostgreSQL deployment, authentication, authorization, rate limiting, abuse

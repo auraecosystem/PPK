@@ -32,7 +32,7 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Preserve source revision history and reject stale updates.
 - [x] Provide basic lexical search with domain and type filters.
 - [x] Document search semantics and current limitations.
-- [ ] Link source registry IDs to evidence entries with runtime referential integrity.
+- [x] Link source registry IDs to evidence entries with runtime referential integrity.
 - [ ] Add full-text indexing and relevance ranking.
 - [ ] Add authentication, authorization, abuse controls, and rate limiting.
 - [ ] Introduce a production PostgreSQL adapter and managed migrations.
@@ -47,13 +47,13 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Define stable `ppk:contributor/...` identifiers and author-record usage.
 - [x] Document identity, privacy, and verification boundaries.
 - [x] Add automated valid/invalid contributor schema tests.
-- [ ] Implement contributor persistence and revision history.
-- [ ] Link contributor identities to knowledge authors, reviews, and provenance events.
+- [x] Implement contributor persistence and revision history.
+- [x] Validate contributor identities referenced by knowledge authors against the registry.\n- [ ] Link contributor identities to reviews and append-only provenance events.
 - [ ] Add consent-based identity verification and account authentication.
 
 **Exit criteria:** The identity data contract is validated and documented. This increment does not claim authenticated accounts or verified identity ownership.
 
-## Phase 3 — Public knowledge portal
+**Runtime trust increment (Core Alpha 0.3.0):** Contributor identities are persisted with revision history. Knowledge creation and updates reject unknown `ppk:source/...` evidence references and unknown `ppk:contributor/...` author identifiers. The API still does not authenticate users or verify ownership of external identifiers.\n\n## Phase 3 — Public knowledge portal
 
 - Knowledge submission and review interface.
 - Search, filtering, and knowledge detail pages.
