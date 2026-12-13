@@ -9,7 +9,9 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import sqlite3
+import uuid
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -139,6 +141,29 @@ def initialize_database(db_path: str) -> None:
                 previous_hash TEXT NOT NULL,
                 event_hash TEXT NOT NULL UNIQUE
             );
+            CREATE TABLE IF NOT EXISTS api_credentials (
+                credential_id TEXT PRIMARY KEY,
+                token_sha256 TEXT NOT NULL UNIQUE,
+                subject TEXT NOT NULL,
+                role TEXT NOT NULL,
+                contributor_id TEXT,
+                created_at TEXT NOT NULL,
+                expires_at TEXT,
+                revoked_at TEXT,
+                created_by TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS credential_events (
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                credential_id TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                actor_subject TEXT NOT NULL,
+                occurred_at TEXT NOT NULL,
+                metadata_json TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_api_credentials_active
+                ON api_credentials(revoked_at, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_credential_events_id
+                ON credential_events(credential_id, sequence DESC);
             CREATE INDEX IF NOT EXISTS idx_knowledge_updated
                 ON knowledge_records(updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_sources_updated
@@ -201,7 +226,7 @@ def create_app(
 
     app = FastAPI(
         title="Project Public Knowledge API",
-        version="0.6.0",
+        version="0.7.0",
         description=(
             "PPK Core Alpha API for public, versioned knowledge records and evidence sources. "
             "Verification labels describe review state; they are not guarantees of truth."
@@ -219,6 +244,24 @@ def create_app(
     @app.on_event("startup")
     def startup() -> None:
         initialize_database(database)
+
+    def active_token_records() -> list[dict[str, Any]]:
+        records = list(token_records)
+        with closing(connect(database)) as connection:
+            rows = connection.execute(
+                "SELECT credential_id, token_sha256, subject, role, contributor_id, expires_at "
+                "FROM api_credentials WHERE revoked_at IS NULL"
+            ).fetchall()
+        for row in rows:
+            records.append({
+                "credential_id": row["credential_id"],
+                "token_sha256": row["token_sha256"],
+                "subject": row["subject"],
+                "role": row["role"],
+                "contributor_id": row["contributor_id"],
+                "expires_at": row["expires_at"],
+            })
+        return records
 
     def validate_authenticated_author(record: dict[str, Any], principal: AuthPrincipal) -> None:
         if principal.role != "contributor":
@@ -329,13 +372,150 @@ def create_app(
                 detail={"code": "invalid_evidence_source", "errors": errors},
             )
 
+    @app.post("/v1/auth/credentials", status_code=201, tags=["authentication"])
+    def issue_managed_credential(
+        payload: dict[str, Any],
+        principal: AuthPrincipal = Depends(require_role(active_token_records, "admin")),
+    ) -> dict[str, Any]:
+        token = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        candidate = {
+            "token_sha256": digest,
+            "subject": payload.get("subject"),
+            "role": payload.get("role"),
+            "contributor_id": payload.get("contributor_id"),
+            "expires_at": payload.get("expires_at"),
+        }
+        try:
+            validated = load_token_records(records=[candidate])[0]
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail={"code": "invalid_credential", "message": str(exc)}) from exc
+        expires_at = validated.get("expires_at")
+        if expires_at and datetime.fromisoformat(expires_at.replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=422, detail={"code": "credential_expiry_must_be_future"})
+        credential_id = str(uuid.uuid4())
+        now = utc_now()
+        with closing(connect(database)) as connection:
+            connection.execute(
+                "INSERT INTO api_credentials (credential_id, token_sha256, subject, role, contributor_id, created_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+                (credential_id, digest, validated["subject"], validated["role"], validated.get("contributor_id"), now, expires_at, principal.subject),
+            )
+            connection.execute(
+                "INSERT INTO credential_events (credential_id, event_type, actor_subject, occurred_at, metadata_json) VALUES (?, ?, ?, ?, ?)",
+                (credential_id, "credential.issued", principal.subject, now, json.dumps({"role": validated["role"], "subject": validated["subject"]}, sort_keys=True)),
+            )
+            connection.commit()
+        return {
+            "credential": {"id": credential_id, "subject": validated["subject"], "role": validated["role"], "contributor_id": validated.get("contributor_id"), "created_at": now, "expires_at": expires_at},
+            "token": token,
+            "token_disclosure": "shown_once",
+        }
+
+    @app.get("/v1/auth/credentials", tags=["authentication"])
+    def list_managed_credentials(
+        principal: AuthPrincipal = Depends(require_role(active_token_records, "admin")),
+    ) -> dict[str, Any]:
+        with closing(connect(database)) as connection:
+            rows = connection.execute(
+                "SELECT credential_id, subject, role, contributor_id, created_at, expires_at, revoked_at "
+                "FROM api_credentials ORDER BY created_at DESC"
+            ).fetchall()
+        items = []
+        now = datetime.now(timezone.utc)
+        for row in rows:
+            status = "revoked" if row["revoked_at"] else "active"
+            if not row["revoked_at"] and row["expires_at"] and datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")) <= now:
+                status = "expired"
+            items.append({"id": row["credential_id"], "subject": row["subject"], "role": row["role"], "contributor_id": row["contributor_id"], "created_at": row["created_at"], "expires_at": row["expires_at"], "revoked_at": row["revoked_at"], "status": status})
+        return {"items": items, "count": len(items)}
+
+    @app.post("/v1/auth/credentials/{credential_id}/revoke", tags=["authentication"])
+    def revoke_managed_credential(
+        credential_id: str,
+        principal: AuthPrincipal = Depends(require_role(active_token_records, "admin")),
+    ) -> dict[str, Any]:
+        if credential_id == principal.credential_id:
+            raise HTTPException(status_code=409, detail={"code": "cannot_revoke_current_credential", "message": "Rotate this credential instead to avoid losing the active management session."})
+        now = utc_now()
+        with closing(connect(database)) as connection:
+            row = connection.execute("SELECT credential_id, revoked_at FROM api_credentials WHERE credential_id = ?", (credential_id,)).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail={"code": "credential_not_found"})
+            if row["revoked_at"]:
+                raise HTTPException(status_code=409, detail={"code": "credential_already_revoked"})
+            connection.execute("UPDATE api_credentials SET revoked_at = ? WHERE credential_id = ?", (now, credential_id))
+            connection.execute(
+                "INSERT INTO credential_events (credential_id, event_type, actor_subject, occurred_at, metadata_json) VALUES (?, ?, ?, ?, ?)",
+                (credential_id, "credential.revoked", principal.subject, now, "{}"),
+            )
+            connection.commit()
+        return {"id": credential_id, "status": "revoked", "revoked_at": now}
+
+    @app.post("/v1/auth/credentials/{credential_id}/rotate", tags=["authentication"])
+    def rotate_managed_credential(
+        credential_id: str,
+        payload: dict[str, Any] | None = None,
+        principal: AuthPrincipal = Depends(require_role(active_token_records, "admin")),
+    ) -> dict[str, Any]:
+        now = utc_now()
+        with closing(connect(database)) as connection:
+            old = connection.execute(
+                "SELECT credential_id, subject, role, contributor_id, expires_at, revoked_at FROM api_credentials WHERE credential_id = ?",
+                (credential_id,),
+            ).fetchone()
+            if old is None:
+                raise HTTPException(status_code=404, detail={"code": "credential_not_found"})
+            if old["revoked_at"]:
+                raise HTTPException(status_code=409, detail={"code": "credential_already_revoked"})
+            expires_at = (payload or {}).get("expires_at", old["expires_at"])
+            token = secrets.token_urlsafe(32)
+            digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            candidate = {"token_sha256": digest, "subject": old["subject"], "role": old["role"], "contributor_id": old["contributor_id"], "expires_at": expires_at}
+            try:
+                validated = load_token_records(records=[candidate])[0]
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail={"code": "invalid_credential", "message": str(exc)}) from exc
+            expires_at = validated.get("expires_at")
+            if expires_at and datetime.fromisoformat(expires_at.replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+                raise HTTPException(status_code=422, detail={"code": "credential_expiry_must_be_future"})
+            new_id = str(uuid.uuid4())
+            connection.execute("UPDATE api_credentials SET revoked_at = ? WHERE credential_id = ?", (now, credential_id))
+            connection.execute(
+                "INSERT INTO api_credentials (credential_id, token_sha256, subject, role, contributor_id, created_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+                (new_id, digest, old["subject"], old["role"], old["contributor_id"], now, expires_at, principal.subject),
+            )
+            connection.execute(
+                "INSERT INTO credential_events (credential_id, event_type, actor_subject, occurred_at, metadata_json) VALUES (?, ?, ?, ?, ?)",
+                (credential_id, "credential.rotated", principal.subject, now, json.dumps({"replacement_id": new_id}, sort_keys=True)),
+            )
+            connection.execute(
+                "INSERT INTO credential_events (credential_id, event_type, actor_subject, occurred_at, metadata_json) VALUES (?, ?, ?, ?, ?)",
+                (new_id, "credential.issued_by_rotation", principal.subject, now, json.dumps({"replaces_id": credential_id}, sort_keys=True)),
+            )
+            connection.commit()
+        return {"credential": {"id": new_id, "subject": old["subject"], "role": old["role"], "contributor_id": old["contributor_id"], "created_at": now, "expires_at": expires_at}, "token": token, "token_disclosure": "shown_once", "revoked_credential_id": credential_id}
+
+    @app.get("/v1/auth/credential-events", tags=["authentication"])
+    def list_credential_events(
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        principal: AuthPrincipal = Depends(require_role(active_token_records, "admin")),
+    ) -> dict[str, Any]:
+        with closing(connect(database)) as connection:
+            rows = connection.execute(
+                "SELECT sequence, credential_id, event_type, actor_subject, occurred_at, metadata_json FROM credential_events ORDER BY sequence DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+            total = connection.execute("SELECT COUNT(*) AS count FROM credential_events").fetchone()["count"]
+        return {"items": [{"sequence": row["sequence"], "credential_id": row["credential_id"], "event_type": row["event_type"], "actor_subject": row["actor_subject"], "occurred_at": row["occurred_at"], "metadata": json.loads(row["metadata_json"])} for row in rows], "count": total, "limit": limit, "offset": offset}
+
     @app.get("/v1/auth/me", tags=["authentication"])
-    def auth_me(principal: AuthPrincipal = Depends(require_role(token_records, "reader"))) -> dict[str, Any]:
+    def auth_me(principal: AuthPrincipal = Depends(require_role(active_token_records, "reader"))) -> dict[str, Any]:
         return {"subject": principal.subject, "role": principal.role, "contributor_id": principal.contributor_id}
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "ppk-api", "version": "0.6.0"}
+        return {"status": "ok", "service": "ppk-api", "version": "0.7.0"}
 
     @app.get("/v1/provenance/events", tags=["provenance"])
     def list_provenance_events(limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0)) -> dict[str, Any]:
@@ -350,7 +530,7 @@ def create_app(
             return verify_provenance_chain(connection)
 
     @app.post("/v1/knowledge", status_code=201, tags=["knowledge"])
-    def create_knowledge(record: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(token_records, "contributor"))) -> dict[str, Any]:
+    def create_knowledge(record: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(active_token_records, "contributor"))) -> dict[str, Any]:
         validate_record(record)
         validate_authenticated_author(record, principal)
         validate_references(record)
@@ -557,7 +737,7 @@ def create_app(
         }
 
     @app.post("/v1/contributors", status_code=201, tags=["contributors"])
-    def create_contributor(contributor: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(token_records, "curator"))) -> dict[str, Any]:
+    def create_contributor(contributor: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(active_token_records, "curator"))) -> dict[str, Any]:
         validate_contributor(contributor)
         now = utc_now()
         payload = json.dumps(contributor, ensure_ascii=False, sort_keys=True)
