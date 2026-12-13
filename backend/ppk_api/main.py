@@ -386,7 +386,10 @@ def create_app(
             "contributor_id": payload.get("contributor_id"),
             "expires_at": payload.get("expires_at"),
         }
-        validated = load_token_records(records=[candidate])[0]
+        try:
+            validated = load_token_records(records=[candidate])[0]
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail={"code": "invalid_credential", "message": str(exc)}) from exc
         expires_at = validated.get("expires_at")
         if expires_at and datetime.fromisoformat(expires_at.replace("Z", "+00:00")) <= datetime.now(timezone.utc):
             raise HTTPException(status_code=422, detail={"code": "credential_expiry_must_be_future"})
@@ -468,7 +471,10 @@ def create_app(
             token = secrets.token_urlsafe(32)
             digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
             candidate = {"token_sha256": digest, "subject": old["subject"], "role": old["role"], "contributor_id": old["contributor_id"], "expires_at": expires_at}
-            validated = load_token_records(records=[candidate])[0]
+            try:
+                validated = load_token_records(records=[candidate])[0]
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail={"code": "invalid_credential", "message": str(exc)}) from exc
             expires_at = validated.get("expires_at")
             if expires_at and datetime.fromisoformat(expires_at.replace("Z", "+00:00")) <= datetime.now(timezone.utc):
                 raise HTTPException(status_code=422, detail={"code": "credential_expiry_must_be_future"})
