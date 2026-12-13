@@ -53,7 +53,8 @@
           },
           "url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "pattern": "^https?://"
           }
         },
         "additionalProperties": false
@@ -71,7 +72,8 @@
     },
     "profile_url": {
       "type": "string",
-      "format": "uri"
+      "format": "uri",
+      "pattern": "^https?://"
     },
     "created_at": {
       "type": "string",
