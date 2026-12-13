@@ -450,6 +450,31 @@ class PostgresPersistenceTests(unittest.TestCase):
             versions = connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
         self.assertEqual(versions, 2)
 
+    def test_postgres_managed_credential_issue_and_rotation(self):
+        issued = self.client.post(
+            "/v1/auth/credentials",
+            json={"subject": "postgres:rotation-test", "role": "reader"},
+        )
+        self.assertEqual(issued.status_code, 201)
+        credential_id = issued.json()["credential"]["id"]
+        old_token = issued.json()["token"]
+        rotated = self.client.post(
+            f"/v1/auth/credentials/{credential_id}/rotate", json={}
+        )
+        self.assertEqual(rotated.status_code, 200)
+        old_client = TestClient(
+            self.client.app, headers={"Authorization": f"Bearer {old_token}"}
+        )
+        new_client = TestClient(
+            self.client.app,
+            headers={"Authorization": f"Bearer {rotated.json()['token']}"},
+        )
+        self.assertEqual(old_client.get("/v1/auth/me").status_code, 401)
+        self.assertEqual(new_client.get("/v1/auth/me").status_code, 200)
+        events = self.client.get("/v1/auth/credential-events").json()["items"]
+        self.assertIn("credential.issued", [event["event_type"] for event in events])
+        self.assertIn("credential.rotated", [event["event_type"] for event in events])
+
 
 if __name__ == "__main__":
     unittest.main()
