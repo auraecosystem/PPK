@@ -35,7 +35,8 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Link source registry IDs to evidence entries with runtime referential integrity.
 - [ ] Add full-text indexing and relevance ranking.
 - [ ] Add authentication, authorization, abuse controls, and rate limiting.
-- [ ] Introduce a production PostgreSQL adapter and managed migrations.
+- [x] Add a PostgreSQL persistence adapter and versioned SQL migrations.
+- [ ] Add managed migration operations, backups, restore drills, and production monitoring.
 
 **Exit criteria:** Public source metadata can be inspected and revised; public knowledge can be found with documented lexical search. Production deployment and trust controls are not implied by this development milestone.
 
@@ -115,3 +116,18 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [ ] Add authenticated actor attribution and authorization controls.
 
 **Exit criteria:** Knowledge writes create an inspectable hash chain; verification detects modified event content or broken ordering. This does not provide non-repudiation or protection from a privileged database operator.
+
+
+## Phase 2.3 — PostgreSQL persistence (Core Alpha 0.5.0)
+
+**Goal:** Provide a relational persistence option beyond local SQLite and establish repeatable schema evolution.
+
+- [x] Add PostgreSQL connection support through `PPK_DATABASE_URL`.
+- [x] Add versioned, transactional SQL migrations and migration history.
+- [x] Preserve SQLite as the default local-development backend.
+- [x] Add PostgreSQL 16 CI integration coverage for migration idempotency, record lifecycle, and provenance verification.
+- [ ] Add connection pooling and operational health checks.
+- [ ] Add automated backup, restore, and migration rollback procedures.
+- [ ] Add authentication, authorization, and tenant isolation before private data is accepted.
+
+**Exit criteria:** The same public knowledge API can run against SQLite or PostgreSQL, and PostgreSQL schema migrations are applied once and verified in CI. This is not a production-launch approval.

@@ -29,9 +29,9 @@ PPK is not a claim that all published material is true. Public availability, pop
 
 ## Project status
 
-PPK Core Alpha 0.4.0 adds a hash-chained provenance event ledger for knowledge creation and revision. Declared actor attribution remains unverified until authentication is implemented.
+PPK Core Alpha 0.5.0 adds a PostgreSQL persistence backend and versioned SQL migrations alongside the existing SQLite development backend. The provenance event ledger remains hash-chained, with actor attribution unverified until authentication is implemented.
 
-The executable API remains an early development service using SQLite. Production PostgreSQL, private workspaces, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
+The API supports SQLite for local development and PostgreSQL with versioned SQL migrations. Authentication, authorization, production operations, private workspaces, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
 
 ## Repository map
 
@@ -54,7 +54,7 @@ Use Python 3.12 or newer:
     python -m pip install -r requirements-dev.txt
     uvicorn backend.ppk_api.main:app --reload
 
-The API is served at http://127.0.0.1:8000. OpenAPI documentation is available at /docs. Set PPK_DATABASE_PATH to select a different SQLite database file.
+The API is served at http://127.0.0.1:8000. OpenAPI documentation is available at /docs. Set PPK_DATABASE_PATH to select a SQLite file, or PPK_DATABASE_URL to use PostgreSQL and apply pending migrations.
 
 ## Core Alpha capabilities
 

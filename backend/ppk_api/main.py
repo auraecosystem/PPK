@@ -16,6 +16,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+import psycopg
+from psycopg.rows import dict_row
+
 from fastapi import FastAPI, HTTPException, Query, Response
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -30,14 +33,55 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def connect(db_path: str) -> sqlite3.Connection:
+class PostgresConnection:
+    """Small DB-API compatibility layer for the API's parameterized SQL."""
+    is_postgres = True
+    def __init__(self, url: str):
+        self.raw = psycopg.connect(url.replace("postgres://", "postgresql://", 1), row_factory=dict_row)
+    def execute(self, statement: str, parameters: tuple[Any, ...] = ()) -> Any:
+        if statement.strip().upper() == "BEGIN IMMEDIATE":
+            # psycopg starts a transaction automatically on the first statement.
+            return self.raw.execute("SELECT 1")
+        statement = statement.replace("?", "%s")
+        return self.raw.execute(statement, parameters)
+    def commit(self) -> None:
+        self.raw.commit()
+    def close(self) -> None:
+        self.raw.close()
+
+
+def connect(db_path: str) -> Any:
+    if db_path.startswith(("postgresql://", "postgres://")):
+        return PostgresConnection(db_path)
     connection = sqlite3.connect(db_path, timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
 
+def run_postgres_migrations(database_url: str) -> None:
+    migration_dir = ROOT / "migrations" / "postgresql"
+    migrations = sorted(migration_dir.glob("*.sql"))
+    if not migrations:
+        raise RuntimeError(f"No PostgreSQL migrations found in {migration_dir}")
+    with closing(connect(database_url)) as connection:
+        connection.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
+        connection.execute("SELECT pg_advisory_xact_lock(7412052027)")
+        applied = {row["version"] for row in connection.execute("SELECT version FROM schema_migrations").fetchall()}
+        for migration in migrations:
+            if migration.stem in applied:
+                continue
+            for statement in migration.read_text(encoding="utf-8").split(";"):
+                if statement.strip():
+                    connection.execute(statement.strip())
+            connection.execute("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", (migration.stem, utc_now()))
+        connection.commit()
+
+
 def initialize_database(db_path: str) -> None:
+    if db_path.startswith(("postgresql://", "postgres://")):
+        run_postgres_migrations(db_path)
+        return
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     with closing(connect(db_path)) as connection:
         connection.executescript(
@@ -102,7 +146,9 @@ def initialize_database(db_path: str) -> None:
         connection.commit()
 
 
-def append_provenance_event(connection: sqlite3.Connection, *, subject_id: str, revision: int, event_type: str, record: dict[str, Any], timestamp: str) -> dict[str, Any]:
+def append_provenance_event(connection: Any, *, subject_id: str, revision: int, event_type: str, record: dict[str, Any], timestamp: str) -> dict[str, Any]:
+    if getattr(connection, "is_postgres", False):
+        connection.execute("SELECT pg_advisory_xact_lock(7412052026)")
     previous = connection.execute("SELECT sequence, event_hash FROM provenance_events ORDER BY sequence DESC LIMIT 1").fetchone()
     sequence = previous["sequence"] + 1 if previous else 1
     previous_hash = previous["event_hash"] if previous else "0" * 64
@@ -120,7 +166,7 @@ def append_provenance_event(connection: sqlite3.Connection, *, subject_id: str, 
     return {**payload, "event_hash": event_hash}
 
 
-def verify_provenance_chain(connection: sqlite3.Connection) -> dict[str, Any]:
+def verify_provenance_chain(connection: Any) -> dict[str, Any]:
     rows = connection.execute("SELECT sequence, event_json, previous_hash, event_hash FROM provenance_events ORDER BY sequence ASC").fetchall()
     previous_hash = "0" * 64
     for expected, row in enumerate(rows, start=1):
@@ -137,7 +183,7 @@ def create_app(
     db_path: str | Path | None = None,
     schema_path: str | Path | None = None,
 ) -> FastAPI:
-    database = str(db_path or os.environ.get("PPK_DATABASE_PATH", "ppk.sqlite3"))
+    database = str(db_path or os.environ.get("PPK_DATABASE_URL") or os.environ.get("PPK_DATABASE_PATH", "ppk.sqlite3"))
     schema_file = Path(schema_path or os.environ.get("PPK_SCHEMA_PATH", DEFAULT_SCHEMA))
     schema = json.loads(schema_file.read_text(encoding="utf-8"))
     contributor_schema = json.loads(DEFAULT_CONTRIBUTOR_SCHEMA.read_text(encoding="utf-8"))
@@ -150,7 +196,7 @@ def create_app(
 
     app = FastAPI(
         title="Project Public Knowledge API",
-        version="0.4.0",
+        version="0.5.0",
         description=(
             "PPK Core Alpha API for public, versioned knowledge records and evidence sources. "
             "Verification labels describe review state; they are not guarantees of truth."
@@ -262,13 +308,13 @@ def create_app(
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "ppk-api", "version": "0.4.0"}
+        return {"status": "ok", "service": "ppk-api", "version": "0.5.0"}
 
     @app.get("/v1/provenance/events", tags=["provenance"])
     def list_provenance_events(limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0)) -> dict[str, Any]:
         with closing(connect(database)) as connection:
             rows = connection.execute("SELECT sequence, event_json, event_hash FROM provenance_events ORDER BY sequence ASC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
-            total = connection.execute("SELECT COUNT(*) FROM provenance_events").fetchone()[0]
+            total = connection.execute("SELECT COUNT(*) AS count FROM provenance_events").fetchone()["count"]
         return {"items": [{**json.loads(r["event_json"]), "event_hash": r["event_hash"]} for r in rows], "count": total, "limit": limit, "offset": offset}
 
     @app.get("/v1/provenance/verify", tags=["provenance"])
@@ -295,7 +341,7 @@ def create_app(
                 )
                 append_provenance_event(connection, subject_id=record["id"], revision=1, event_type="knowledge.created", record=record, timestamp=now)
                 connection.commit()
-        except sqlite3.IntegrityError:
+        except (sqlite3.IntegrityError, psycopg.IntegrityError):
             raise HTTPException(
                 status_code=409,
                 detail={"code": "knowledge_id_exists", "id": record["id"]},
