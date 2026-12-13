@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -53,7 +54,7 @@ class KnowledgeApiTests(unittest.TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
-        self.assertEqual(response.json()["version"], "0.3.0")
+        self.assertEqual(response.json()["version"], "0.4.0")
 
     def test_create_get_and_list_record(self):
         record = self.record()
@@ -111,6 +112,29 @@ class KnowledgeApiTests(unittest.TestCase):
         history = self.client.get("/v1/knowledge/ppk:knowledge/api-test-001/revisions")
         self.assertEqual(history.status_code, 200)
         self.assertEqual([item["revision"] for item in history.json()["items"]], [1, 2])
+
+    def test_provenance_ledger_records_create_and_update(self):
+        self.client.post("/v1/knowledge", json=self.record())
+        changed = dict(self.record())
+        changed["title"] = "Changed"
+        changed["version"] = "1.1.0"
+        self.client.put("/v1/knowledge/ppk:knowledge/api-test-001?expected_revision=1", json=changed)
+        events = self.client.get("/v1/provenance/events").json()["items"]
+        self.assertEqual([e["event_type"] for e in events], ["knowledge.created", "knowledge.revised"])
+        self.assertEqual(events[0]["actor_attribution"], "unverified")
+        self.assertEqual(events[1]["previous_hash"], events[0]["event_hash"])
+        verified = self.client.get("/v1/provenance/verify").json()
+        self.assertTrue(verified["valid"])
+        self.assertEqual(verified["checked_events"], 2)
+
+    def test_provenance_verifier_detects_tampering(self):
+        self.client.post("/v1/knowledge", json=self.record())
+        with sqlite3.connect(Path(self.temp_dir.name) / "test.sqlite3") as db:
+            db.execute("UPDATE provenance_events SET event_json = ? WHERE sequence = 1", ('{"tampered":true}',))
+            db.commit()
+        verified = self.client.get("/v1/provenance/verify").json()
+        self.assertFalse(verified["valid"])
+        self.assertEqual(verified["failed_sequence"], 1)
 
     def test_missing_record_returns_404(self):
         response = self.client.get("/v1/knowledge/ppk:knowledge/missing")
