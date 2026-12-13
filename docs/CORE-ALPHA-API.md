@@ -1,7 +1,7 @@
 # PPK Core Alpha API (0.5.0)
 
-This release adds a versioned contributor registry and runtime referential-integrity
-checks to the public knowledge API. It remains an early development service,
+This release adds PostgreSQL persistence and versioned SQL migrations while
+retaining SQLite for local development. It remains an early development service,
 not a complete knowledge platform or a truth-verification system.
 
 ## Run locally
