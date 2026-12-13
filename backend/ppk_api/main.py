@@ -224,7 +224,7 @@ def create_app(
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "ppk-api", "version": "0.2.0"}
+        return {"status": "ok", "service": "ppk-api", "version": "0.3.0"}
 
     @app.post("/v1/knowledge", status_code=201, tags=["knowledge"])
     def create_knowledge(record: dict[str, Any], response: Response) -> dict[str, Any]:
