@@ -29,7 +29,7 @@ PPK is not a claim that all published material is true. Public availability, pop
 
 ## Project status
 
-PPK Core Alpha 0.6.0 adds bearer-token authentication and role-based write access. Authenticated credential subjects are recorded in knowledge provenance events; contributor credentials are bound to registered contributor IDs.
+PPK Core Alpha 0.7.0 adds persistent API credential lifecycle management on top of bearer-token authentication and role-based write access. Authenticated credential subjects are recorded in knowledge provenance events; contributor credentials are bound to registered contributor IDs.
 
 The API supports SQLite for local development and PostgreSQL with versioned SQL migrations. Interactive accounts, OAuth/OIDC, MFA, private workspaces, production operations, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
 
@@ -123,3 +123,24 @@ The API stores only SHA-256 token digests in configuration, not plaintext
 tokens. Configure expiry timestamps where practical and rotate/revoke tokens
 through the deployment secret configuration. This is API-key authentication,
 not interactive user accounts, OAuth/OIDC, MFA, or identity verification.
+
+
+## Manage API credentials (0.7.0)
+
+Administrators can issue, list, revoke, rotate, and inspect lifecycle events for
+database-managed API credentials through the `/v1/auth/credentials` endpoints.
+Only SHA-256 token digests are persisted. A newly issued or rotated plaintext
+token is returned once and cannot be retrieved later. Store it in a secret
+manager. Environment-configured bootstrap credentials remain supported and
+cannot be revoked through these database-managed endpoints.
+
+- POST /v1/auth/credentials — issue a credential (admin only).
+- GET /v1/auth/credentials — list metadata and active/expired/revoked state.
+- POST /v1/auth/credentials/{id}/revoke — revoke a managed credential.
+- POST /v1/auth/credentials/{id}/rotate — atomically revoke and replace a managed credential.
+- GET /v1/auth/credential-events — inspect issuance, revocation, and rotation events.
+
+This remains API-key lifecycle management, not interactive human accounts,
+password login, OAuth/OIDC, MFA, or tenant isolation. Do not use this early
+development API as a production identity service without operational security
+review, rate limiting, monitoring, backup/restore, and deployment hardening.
