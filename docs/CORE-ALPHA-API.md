@@ -14,7 +14,9 @@ Use Python 3.12 or newer.
     uvicorn backend.ppk_api.main:app --reload
 
 The service creates a local SQLite database at ppk.sqlite3 by default. Set
-PPK_DATABASE_PATH to choose another location. Interactive OpenAPI documentation
+PPK_DATABASE_PATH to choose another location. To use PostgreSQL, set
+PPK_DATABASE_URL to a PostgreSQL connection URL; startup applies ordered SQL
+migrations from migrations/postgresql/. PostgreSQL support requires psycopg 3. Interactive OpenAPI documentation
 is available at /docs and the machine-readable contract at /openapi.json.
 
 ## Knowledge endpoints
@@ -94,10 +96,11 @@ claims are stored as declared; neither is a guarantee of truth or identity.
 AI-assisted review, external identity verification, moderation, and evidence
 adjudication are not implemented.
 
-SQLite is suitable for local development and early contract testing. A managed
-PostgreSQL deployment, authentication, authorization, rate limiting, abuse
-controls, backups, migration management, and operational monitoring are
-required before a production public launch.
+SQLite remains suitable for local development. PostgreSQL persistence and a
+versioned migration runner are available, with PostgreSQL 16 integration tests
+in CI. This is not a production-readiness claim: authentication, authorization,
+rate limiting, abuse controls, backups, secret management, connection pooling,
+monitoring, restore drills, and deployment hardening remain required.
 
 
 ## Append-only provenance event ledger
@@ -116,3 +119,21 @@ chain detects changed event content and broken ordering, but is not a digital
 signature, trusted timestamp, external anchor, or protection against a privileged
 operator rewriting the entire database and recomputing the chain. Coverage is
 limited to knowledge creation and revision.
+
+
+## PostgreSQL configuration
+
+Set `PPK_DATABASE_URL` to a PostgreSQL connection URL. PostgreSQL is selected
+when this variable is present; otherwise SQLite remains the default. Migrations
+are stored in `migrations/postgresql/`, tracked in `schema_migrations`, and
+applied transactionally once per migration version. The initial migration
+creates knowledge, revision, evidence-source, contributor, and provenance-event
+tables and their indexes.
+
+CI starts PostgreSQL 16 and tests migration idempotency, record creation and
+revision, and provenance-chain verification. The adapter is intentionally
+limited to SQL patterns used by this API, not a general database abstraction.
+
+For deployment, use TLS, least-privilege credentials, backups, and restore tests.
+Do not commit database credentials. Authentication, authorization, connection
+pooling, rate limiting, monitoring, and operational hardening remain future work.
