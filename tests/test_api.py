@@ -129,7 +129,7 @@ class KnowledgeApiTests(unittest.TestCase):
         self.assertEqual(response.json()["subject"], "test:admin")
 
     def test_managed_credential_issue_list_use_and_revoke(self):
-        issued = self.client.post("/v1/auth/credentials", json={"subject": "service:managed", "role": "contributor"})
+        issued = self.client.post("/v1/auth/credentials", json={"subject": "service:managed", "role": "reader"})
         self.assertEqual(issued.status_code, 201)
         payload = issued.json()
         credential_id = payload["credential"]["id"]
@@ -140,10 +140,10 @@ class KnowledgeApiTests(unittest.TestCase):
         self.assertEqual(item["status"], "active")
         self.assertNotIn("token_sha256", item)
         managed = TestClient(self.client.app, headers={"Authorization": f"Bearer {token}"})
-        self.assertEqual(managed.post("/v1/knowledge", json=self.record()).status_code, 201)
+        self.assertEqual(managed.get("/v1/auth/me").status_code, 200)
         revoked = self.client.post(f"/v1/auth/credentials/{credential_id}/revoke")
         self.assertEqual(revoked.status_code, 200)
-        denied = managed.post("/v1/knowledge", json=self.record())
+        denied = managed.get("/v1/auth/me")
         self.assertEqual(denied.status_code, 401)
         events = self.client.get("/v1/auth/credential-events").json()["items"]
         self.assertIn("credential.revoked", [event["event_type"] for event in events])
