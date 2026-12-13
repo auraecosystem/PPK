@@ -29,7 +29,7 @@ PPK is not a claim that all published material is true. Public availability, pop
 
 ## Project status
 
-PPK Core Alpha 0.3.0 adds a versioned contributor registry and runtime checks that reject unresolved source and contributor references in knowledge records. Contributor identities remain public attribution records, not authenticated accounts or verified identity claims.
+PPK Core Alpha 0.4.0 adds a hash-chained provenance event ledger for knowledge creation and revision. Declared actor attribution remains unverified until authentication is implemented.
 
 The executable API remains an early development service using SQLite. Production PostgreSQL, private workspaces, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
 
@@ -66,6 +66,7 @@ The API is served at http://127.0.0.1:8000. OpenAPI documentation is available a
 - Provenance, evidence, authorship, licensing, and verification metadata retained in records.
 - Versioned contributor identity registry with create, list, retrieve, update, and revision history.
 - Runtime validation of evidence source IDs and PPK contributor author IDs against registered records.
+- Append-only hash-chained provenance events and an integrity-verification endpoint.
 - Automated schema and API tests in GitHub Actions.
 
 ## Start here

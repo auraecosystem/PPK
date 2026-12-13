@@ -48,7 +48,8 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Document identity, privacy, and verification boundaries.
 - [x] Add automated valid/invalid contributor schema tests.
 - [x] Implement contributor persistence and revision history.
-- [x] Validate contributor identities referenced by knowledge authors against the registry.\n- [ ] Link contributor identities to reviews and append-only provenance events.
+- [x] Validate contributor identities referenced by knowledge authors against the registry.\n- [x] Include declared author claims in append-only knowledge provenance events.
+- [ ] Extend event coverage to source/contributor changes, reviews, and moderation.
 - [ ] Add consent-based identity verification and account authentication.
 
 **Exit criteria:** The identity data contract is validated and documented. This increment does not claim authenticated accounts or verified identity ownership.
@@ -99,3 +100,18 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - Mark proposed, experimental, and implemented capabilities distinctly.
 - Do not describe a milestone as complete without evidence from tests or a reviewed release.
 - Preserve backward compatibility or document migration paths.
+
+
+## Phase 2.2 — Provenance event ledger (Core Alpha 0.4.0)
+
+**Goal:** Make knowledge lifecycle changes inspectable and provide a verifiable event-chain integrity check.
+
+- [x] Append system-generated events atomically with knowledge creation and revision.
+- [x] Include canonical payload digests, sequence numbers, timestamps, subject revisions, and previous-event hashes.
+- [x] Expose read-only event listing and chain verification endpoints.
+- [x] Mark actor claims unverified until authentication exists.
+- [ ] Add signed events and externally anchored checkpoints.
+- [ ] Extend coverage to source/contributor changes, reviews, moderation, and administrative actions.
+- [ ] Add authenticated actor attribution and authorization controls.
+
+**Exit criteria:** Knowledge writes create an inspectable hash chain; verification detects modified event content or broken ordering. This does not provide non-repudiation or protection from a privileged database operator.
