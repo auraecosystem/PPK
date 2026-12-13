@@ -95,6 +95,22 @@ class KnowledgeApiTests(unittest.TestCase):
         event = self.client.get("/v1/provenance/events").json()["items"][0]
         self.assertEqual(event["actor_identity"]["contributor_id"], contributor_id)
 
+    def test_expired_token_is_rejected(self):
+        expired_token = "ppk-test-expired-token"
+        config = [{"token_sha256": hashlib.sha256(expired_token.encode()).hexdigest(), "subject": "test:expired", "role": "admin", "expires_at": "2000-01-01T00:00:00Z"}]
+        expired = TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {expired_token}"})
+        response = expired.post("/v1/knowledge", json=self.record())
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["detail"]["code"], "expired_bearer_token")
+
+    def test_reader_cannot_manage_contributor_registry(self):
+        reader_token = "ppk-test-reader-curator"
+        config = [{"token_sha256": hashlib.sha256(reader_token.encode()).hexdigest(), "subject": "test:reader", "role": "reader"}]
+        reader = TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {reader_token}"})
+        response = reader.post("/v1/contributors", json=self.contributor())
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["detail"]["code"], "insufficient_role")
+
     def test_auth_me_returns_credential_principal(self):
         response = self.client.get("/v1/auth/me")
         self.assertEqual(response.status_code, 200)
@@ -175,6 +191,7 @@ class KnowledgeApiTests(unittest.TestCase):
         self.assertEqual(events[0]["actor_attribution"], "authenticated_api_credential")
         self.assertEqual(events[0]["actor_identity"]["subject"], "test:admin")
         self.assertEqual(events[1]["previous_hash"], events[0]["event_hash"])
+        self.assertEqual(events[1]["actor_identity"]["subject"], "test:admin")
         verified = self.client.get("/v1/provenance/verify").json()
         self.assertTrue(verified["valid"])
         self.assertEqual(verified["checked_events"], 2)
