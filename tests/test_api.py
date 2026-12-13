@@ -1,3 +1,4 @@
+import hashlib
 import os
 import sqlite3
 
@@ -14,7 +15,9 @@ from backend.ppk_api.main import create_app
 class KnowledgeApiTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.client = TestClient(create_app(Path(self.temp_dir.name) / "test.sqlite3"))
+        self.token = "ppk-test-admin-token"
+        token_config = [{"token_sha256": hashlib.sha256(self.token.encode()).hexdigest(), "subject": "test:admin", "role": "admin"}]
+        self.client = TestClient(create_app(Path(self.temp_dir.name) / "test.sqlite3", auth_tokens=token_config), headers={"Authorization": f"Bearer {self.token}"})
         self.client.__enter__()
 
     def tearDown(self):
@@ -52,6 +55,50 @@ class KnowledgeApiTests(unittest.TestCase):
             "publisher": "Example Institute",
             "published_at": "2026-01-01",
         }
+
+    def test_public_reads_remain_open_but_writes_require_credentials(self):
+        anonymous = TestClient(create_app(Path(self.temp_dir.name) / "anonymous.sqlite3", auth_tokens=[]))
+        self.assertEqual(anonymous.get("/health").status_code, 200)
+        self.assertEqual(anonymous.get("/v1/knowledge").status_code, 200)
+        denied = anonymous.post("/v1/knowledge", json=self.record())
+        self.assertEqual(denied.status_code, 503)
+        self.assertEqual(denied.json()["detail"]["code"], "authentication_not_configured")
+
+    def test_invalid_bearer_token_is_rejected(self):
+        anonymous = TestClient(self.client.app, headers={"Authorization": "Bearer not-a-valid-token"})
+        response = anonymous.post("/v1/knowledge", json=self.record())
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["detail"]["code"], "invalid_bearer_token")
+
+    def test_reader_can_read_but_cannot_write(self):
+        reader_token = "ppk-test-reader-token"
+        config = [{"token_sha256": hashlib.sha256(reader_token.encode()).hexdigest(), "subject": "test:reader", "role": "reader"}]
+        reader = TestClient(create_app(Path(self.temp_dir.name) / "reader.sqlite3", auth_tokens=config), headers={"Authorization": f"Bearer {reader_token}"})
+        self.assertEqual(reader.get("/v1/knowledge").status_code, 200)
+        denied = reader.post("/v1/knowledge", json=self.record())
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.json()["detail"]["code"], "insufficient_role")
+
+    def test_contributor_token_must_match_registered_author_identity(self):
+        contributor_token = "ppk-test-contributor-token"
+        contributor_id = "ppk:contributor/api-test-author"
+        config = [{"token_sha256": hashlib.sha256(contributor_token.encode()).hexdigest(), "subject": "test:author", "role": "contributor", "contributor_id": contributor_id}]
+        client = TestClient(self.client.app, headers={"Authorization": f"Bearer {contributor_token}"})
+        record = self.record()
+        denied = client.post("/v1/knowledge", json=record)
+        self.assertEqual(denied.status_code, 403)
+        self.client.post("/v1/contributors", json=self.contributor())
+        record["authors"][0]["identifier"] = contributor_id
+        accepted = client.post("/v1/knowledge", json=record)
+        self.assertEqual(accepted.status_code, 201)
+        event = self.client.get("/v1/provenance/events").json()["items"][0]
+        self.assertEqual(event["actor_identity"]["contributor_id"], contributor_id)
+
+    def test_auth_me_returns_credential_principal(self):
+        response = self.client.get("/v1/auth/me")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["role"], "admin")
+        self.assertEqual(response.json()["subject"], "test:admin")
 
     def test_health(self):
         response = self.client.get("/health")
@@ -124,7 +171,8 @@ class KnowledgeApiTests(unittest.TestCase):
         self.client.put("/v1/knowledge/ppk:knowledge/api-test-001?expected_revision=1", json=changed)
         events = self.client.get("/v1/provenance/events").json()["items"]
         self.assertEqual([e["event_type"] for e in events], ["knowledge.created", "knowledge.revised"])
-        self.assertEqual(events[0]["actor_attribution"], "unverified")
+        self.assertEqual(events[0]["actor_attribution"], "authenticated_api_credential")
+        self.assertEqual(events[0]["actor_identity"]["subject"], "test:admin")
         self.assertEqual(events[1]["previous_hash"], events[0]["event_hash"])
         verified = self.client.get("/v1/provenance/verify").json()
         self.assertTrue(verified["valid"])
@@ -300,7 +348,9 @@ class PostgresPersistenceTests(unittest.TestCase):
         if not cls.database_url:
             raise unittest.SkipTest("PPK_TEST_DATABASE_URL is not configured")
     def setUp(self):
-        self.client = TestClient(create_app(self.database_url))
+        self.token = "ppk-test-admin-token"
+        token_config = [{"token_sha256": hashlib.sha256(self.token.encode()).hexdigest(), "subject": "test:admin", "role": "admin"}]
+        self.client = TestClient(create_app(self.database_url, auth_tokens=token_config), headers={"Authorization": f"Bearer {self.token}"})
         self.client.__enter__()
         with psycopg.connect(self.database_url) as connection:
             connection.execute("TRUNCATE TABLE provenance_events, knowledge_revisions, knowledge_records, source_revisions, evidence_sources, contributor_revisions, contributors RESTART IDENTITY CASCADE")
