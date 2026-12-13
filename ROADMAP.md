@@ -49,13 +49,16 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Document identity, privacy, and verification boundaries.
 - [x] Add automated valid/invalid contributor schema tests.
 - [x] Implement contributor persistence and revision history.
-- [x] Validate contributor identities referenced by knowledge authors against the registry.\n- [x] Include declared author claims in append-only knowledge provenance events.
+- [x] Validate contributor identities referenced by knowledge authors against the registry.
+- [x] Include declared author claims in append-only knowledge provenance events.
 - [ ] Extend event coverage to source/contributor changes, reviews, and moderation.
 - [ ] Add consent-based identity verification and account authentication.
 
 **Exit criteria:** The identity data contract is validated and documented. This increment does not claim authenticated accounts or verified identity ownership.
 
-**Runtime trust increment (Core Alpha 0.3.0):** Contributor identities are persisted with revision history. Knowledge creation and updates reject unknown `ppk:source/...` evidence references and unknown `ppk:contributor/...` author identifiers. The API still does not authenticate users or verify ownership of external identifiers.\n\n## Phase 3 — Public knowledge portal
+**Runtime trust increment (Core Alpha 0.3.0):** Contributor identities are persisted with revision history. Knowledge creation and updates reject unknown `ppk:source/...` evidence references and unknown `ppk:contributor/...` author identifiers. The API still does not authenticate users or verify ownership of external identifiers.
+
+## Phase 3 — Public knowledge portal
 
 - Knowledge submission and review interface.
 - Search, filtering, and knowledge detail pages.
@@ -146,7 +149,8 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Require curator-or-higher credentials for contributor registry mutations.
 - [x] Bind contributor-role knowledge writes to the token's registered contributor identity.
 - [x] Include authenticated credential subject and role in knowledge provenance events.
-- [x] Add persistent API credential issue, list, revoke, rotate, and lifecycle event endpoints.\n- [ ] Add interactive login, MFA, OAuth/OIDC, and self-service human account management.
+- [x] Add persistent API credential issue, list, revoke, rotate, and lifecycle event endpoints.
+- [ ] Add interactive login, MFA, OAuth/OIDC, and self-service human account management.
 - [ ] Add rate limiting, abuse monitoring, and operational secret rotation automation.
 
 **Exit criteria:** Anonymous reads remain public; writes require valid bearer credentials with sufficient role; contributor credentials cannot attribute knowledge to a different PPK contributor ID. This milestone does not implement human identity proof or full user accounts.
