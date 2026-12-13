@@ -29,9 +29,9 @@ PPK is not a claim that all published material is true. Public availability, pop
 
 ## Project status
 
-PPK has completed its initial specification and schema foundation. **Core Alpha 0.1.0 now includes an executable REST API** for validating, creating, retrieving, listing, and revising public knowledge records. The service currently uses SQLite and validates every submitted record against the published JSON Schema.
+PPK Core Alpha 0.2.0 extends the executable REST API with a versioned evidence-source registry and lexical discovery across public knowledge records. The API validates knowledge records against the published JSON Schema and preserves revision history for records and source metadata.
 
-This is an early development release. Authentication, private workspaces, PostgreSQL deployment, moderation, notebook execution, semantic search, graph services, and AI retrieval are not yet implemented.
+This remains an early development release using SQLite. Authentication, private workspaces, production PostgreSQL, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
 
 ## Repository map
 
@@ -57,12 +57,12 @@ The API is served at http://127.0.0.1:8000. OpenAPI documentation is available a
 
 ## Core Alpha capabilities
 
-- Persistent PPK knowledge identifiers.
-- JSON Schema validation for knowledge records.
-- Public record creation, retrieval, and listing.
-- Domain filtering and bounded pagination.
+- Persistent PPK knowledge identifiers and JSON Schema validation.
+- Public record creation, retrieval, listing, and domain filtering.
 - Revision snapshots and optimistic concurrency checks.
-- Provenance, evidence, authorship, licensing, and verification metadata retained in each record.
+- Evidence-source registration, retrieval, updates, and revision history.
+- Basic case-insensitive lexical search with domain/type filters.
+- Provenance, evidence, authorship, licensing, and verification metadata retained in records.
 - Automated schema and API tests in GitHub Actions.
 
 ## Start here
