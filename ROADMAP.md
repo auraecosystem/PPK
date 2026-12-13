@@ -131,3 +131,21 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [ ] Add authentication, authorization, and tenant isolation before private data is accepted.
 
 **Exit criteria:** The same public knowledge API can run against SQLite or PostgreSQL, and PostgreSQL schema migrations are applied once and verified in CI. This is not a production-launch approval.
+
+
+## Phase 2.4 — Authentication and role-based access (Core Alpha 0.6.0)
+
+**Goal:** Protect mutation endpoints with scoped, revocable bearer credentials and bind contributor writes to registered attribution identities.
+
+- [x] Add digest-only API token configuration with optional expiry.
+- [x] Define reader, contributor, curator, and admin roles.
+- [x] Keep public read endpoints accessible without credentials.
+- [x] Fail closed for write operations when credentials are not configured.
+- [x] Require contributor-or-higher credentials for knowledge and source mutations.
+- [x] Require curator-or-higher credentials for contributor registry mutations.
+- [x] Bind contributor-role knowledge writes to the token's registered contributor identity.
+- [x] Include authenticated credential subject and role in knowledge provenance events.
+- [ ] Add persistent account lifecycle, interactive login, MFA, OAuth/OIDC, and self-service credential management.
+- [ ] Add rate limiting, abuse monitoring, and operational secret rotation automation.
+
+**Exit criteria:** Anonymous reads remain public; writes require valid bearer credentials with sufficient role; contributor credentials cannot attribute knowledge to a different PPK contributor ID. This milestone does not implement human identity proof or full user accounts.
