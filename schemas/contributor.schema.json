@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/auraecosystem/PPK/blob/main/schemas/contributor.schema.json",
+  "title": "PPK Contributor Identity",
+  "description": "Public attribution identity contract. It is not an authentication credential.",
+  "type": "object",
+  "required": [
+    "id",
+    "display_name",
+    "kind"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^ppk:contributor/[A-Za-z0-9][A-Za-z0-9._~/-]*$"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "person",
+        "organization",
+        "ai_system",
+        "unknown"
+      ]
+    },
+    "identifiers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "scheme",
+          "value"
+        ],
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "additionalProperties": false
+      },
+      "uniqueItems": true
+    },
+    "affiliations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      },
+      "uniqueItems": true
+    },
+    "profile_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "attribution_note": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "visibility": {
+      "type": "string",
+      "enum": [
+        "public",
+        "unlisted"
+      ],
+      "default": "public"
+    }
+  },
+  "additionalProperties": false
+}
