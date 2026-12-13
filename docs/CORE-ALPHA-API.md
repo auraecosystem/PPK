@@ -1,4 +1,4 @@
-# PPK Core Alpha API (0.4.0)
+# PPK Core Alpha API (0.5.0)
 
 This release adds a versioned contributor registry and runtime referential-integrity
 checks to the public knowledge API. It remains an early development service,
