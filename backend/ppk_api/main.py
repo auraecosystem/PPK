@@ -63,6 +63,7 @@ def run_postgres_migrations(database_url: str) -> None:
         raise RuntimeError(f"No PostgreSQL migrations found in {migration_dir}")
     with closing(connect(database_url)) as connection:
         connection.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
+        connection.execute("SELECT pg_advisory_xact_lock(7412052027)")
         applied = {row["version"] for row in connection.execute("SELECT version FROM schema_migrations").fetchall()}
         for migration in migrations:
             if migration.stem in applied:
@@ -192,7 +193,7 @@ def create_app(
 
     app = FastAPI(
         title="Project Public Knowledge API",
-        version="0.4.0",
+        version="0.5.0",
         description=(
             "PPK Core Alpha API for public, versioned knowledge records and evidence sources. "
             "Verification labels describe review state; they are not guarantees of truth."
@@ -304,7 +305,7 @@ def create_app(
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "ppk-api", "version": "0.4.0"}
+        return {"status": "ok", "service": "ppk-api", "version": "0.5.0"}
 
     @app.get("/v1/provenance/events", tags=["provenance"])
     def list_provenance_events(limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0)) -> dict[str, Any]:
