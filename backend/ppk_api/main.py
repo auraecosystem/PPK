@@ -351,8 +351,8 @@ def create_app(
 
     @app.post("/v1/knowledge", status_code=201, tags=["knowledge"])
     def create_knowledge(record: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(token_records, "contributor"))) -> dict[str, Any]:
-        validate_authenticated_author(record, principal)
         validate_record(record)
+        validate_authenticated_author(record, principal)
         validate_references(record)
         now = utc_now()
         payload = json.dumps(record, ensure_ascii=False, sort_keys=True)
@@ -509,8 +509,8 @@ def create_app(
     ) -> dict[str, Any]:
         if record.get("id") != record_id:
             raise HTTPException(status_code=400, detail={"code": "immutable_identifier"})
-        validate_authenticated_author(record, principal)
         validate_record(record)
+        validate_authenticated_author(record, principal)
         validate_references(record)
         now = utc_now()
         with closing(connect(database)) as connection:
