@@ -5,6 +5,7 @@ source metadata are versioned; this is not yet a production trust system.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -86,6 +87,12 @@ def initialize_database(db_path: str) -> None:
                 PRIMARY KEY (id, revision),
                 FOREIGN KEY (id) REFERENCES contributors(id)
             );
+            CREATE TABLE IF NOT EXISTS provenance_events (
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_json TEXT NOT NULL,
+                previous_hash TEXT NOT NULL,
+                event_hash TEXT NOT NULL UNIQUE
+            );
             CREATE INDEX IF NOT EXISTS idx_knowledge_updated
                 ON knowledge_records(updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_sources_updated
@@ -93,6 +100,37 @@ def initialize_database(db_path: str) -> None:
             """
         )
         connection.commit()
+
+
+def append_provenance_event(connection: sqlite3.Connection, *, subject_id: str, revision: int, event_type: str, record: dict[str, Any], timestamp: str) -> dict[str, Any]:
+    previous = connection.execute("SELECT sequence, event_hash FROM provenance_events ORDER BY sequence DESC LIMIT 1").fetchone()
+    sequence = previous["sequence"] + 1 if previous else 1
+    previous_hash = previous["event_hash"] if previous else "0" * 64
+    actor_claims = [{"identifier": a.get("identifier"), "name": a.get("name"), "kind": a.get("kind")} for a in record.get("authors", [])]
+    payload = {
+        "sequence": sequence, "timestamp": timestamp, "event_type": event_type,
+        "subject_id": subject_id, "subject_revision": revision,
+        "actor_claims": actor_claims, "actor_attribution": "unverified",
+        "payload_sha256": hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
+        "previous_hash": previous_hash,
+    }
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    event_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    connection.execute("INSERT INTO provenance_events (sequence, event_json, previous_hash, event_hash) VALUES (?, ?, ?, ?)", (sequence, canonical, previous_hash, event_hash))
+    return {**payload, "event_hash": event_hash}
+
+
+def verify_provenance_chain(connection: sqlite3.Connection) -> dict[str, Any]:
+    rows = connection.execute("SELECT sequence, event_json, previous_hash, event_hash FROM provenance_events ORDER BY sequence ASC").fetchall()
+    previous_hash = "0" * 64
+    for expected, row in enumerate(rows, start=1):
+        event = json.loads(row["event_json"])
+        canonical = json.dumps(event, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        calculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        if row["sequence"] != expected or row["previous_hash"] != previous_hash or event.get("sequence") != expected or event.get("previous_hash") != previous_hash or calculated != row["event_hash"]:
+            return {"valid": False, "checked_events": expected - 1, "failed_sequence": row["sequence"]}
+        previous_hash = row["event_hash"]
+    return {"valid": True, "checked_events": len(rows), "head_hash": previous_hash}
 
 
 def create_app(
@@ -112,7 +150,7 @@ def create_app(
 
     app = FastAPI(
         title="Project Public Knowledge API",
-        version="0.3.0",
+        version="0.4.0",
         description=(
             "PPK Core Alpha API for public, versioned knowledge records and evidence sources. "
             "Verification labels describe review state; they are not guarantees of truth."
@@ -224,7 +262,19 @@ def create_app(
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "ppk-api", "version": "0.3.0"}
+        return {"status": "ok", "service": "ppk-api", "version": "0.4.0"}
+
+    @app.get("/v1/provenance/events", tags=["provenance"])
+    def list_provenance_events(limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0)) -> dict[str, Any]:
+        with closing(connect(database)) as connection:
+            rows = connection.execute("SELECT sequence, event_json, event_hash FROM provenance_events ORDER BY sequence ASC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+            total = connection.execute("SELECT COUNT(*) FROM provenance_events").fetchone()[0]
+        return {"items": [{**json.loads(r["event_json"]), "event_hash": r["event_hash"]} for r in rows], "count": total, "limit": limit, "offset": offset}
+
+    @app.get("/v1/provenance/verify", tags=["provenance"])
+    def provenance_integrity() -> dict[str, Any]:
+        with closing(connect(database)) as connection:
+            return verify_provenance_chain(connection)
 
     @app.post("/v1/knowledge", status_code=201, tags=["knowledge"])
     def create_knowledge(record: dict[str, Any], response: Response) -> dict[str, Any]:
@@ -243,6 +293,7 @@ def create_app(
                     "INSERT INTO knowledge_revisions (id, revision, record_json, recorded_at) VALUES (?, 1, ?, ?)",
                     (record["id"], payload, now),
                 )
+                append_provenance_event(connection, subject_id=record["id"], revision=1, event_type="knowledge.created", record=record, timestamp=now)
                 connection.commit()
         except sqlite3.IntegrityError:
             raise HTTPException(
@@ -419,6 +470,7 @@ def create_app(
                 "INSERT INTO knowledge_revisions (id, revision, record_json, recorded_at) VALUES (?, ?, ?, ?)",
                 (record_id, next_revision, payload, now),
             )
+            append_provenance_event(connection, subject_id=record_id, revision=next_revision, event_type="knowledge.revised", record=record, timestamp=now)
             connection.commit()
         response.headers["ETag"] = f'"{next_revision}"'
         return {
