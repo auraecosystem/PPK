@@ -29,18 +29,19 @@ PPK is not a claim that all published material is true. Public availability, pop
 
 ## Project status
 
-PPK Core Alpha 0.2.0 extends the executable REST API with a versioned evidence-source registry and lexical discovery across public knowledge records. The API validates knowledge records against the published JSON Schema and preserves revision history for records and source metadata.
+PPK Core Alpha 0.2.0 is merged into `main`. The next trust-and-provenance increment introduces a machine-readable contributor identity contract and attribution guidance. These contracts do not yet provide authenticated accounts, verified identity claims, or role-based authorization.
 
-This remains an early development release using SQLite. Authentication, private workspaces, production PostgreSQL, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
+The executable API remains an early development service using SQLite. Production PostgreSQL, private workspaces, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
 
 ## Repository map
 
 - `docs/Buildup.mkdn` — original foundational project buildup.
 - `SPECIFICATION/` — normative and explanatory system specifications.
-- `schemas/` — machine-readable data contracts.
+- `schemas/` — machine-readable knowledge and contributor data contracts.
 - `backend/ppk_api/` — FastAPI service and SQLite persistence.
 - `tests/` — schema and API contract tests.
 - `docs/CORE-ALPHA-API.md` — local setup, endpoints, and current boundaries.
+- `docs/CONTRIBUTOR-IDENTITY.md` — contributor identity and attribution contract.
 - `ROADMAP.md` — phased delivery plan.
 - `.github/workflows/` — continuous integration.
 
@@ -63,6 +64,7 @@ The API is served at http://127.0.0.1:8000. OpenAPI documentation is available a
 - Evidence-source registration, retrieval, updates, and revision history.
 - Basic case-insensitive lexical search with domain/type filters.
 - Provenance, evidence, authorship, licensing, and verification metadata retained in records.
+- Contributor identity schema for stable, portable attribution (not authentication).
 - Automated schema and API tests in GitHub Actions.
 
 ## Start here
@@ -71,7 +73,7 @@ The API is served at http://127.0.0.1:8000. OpenAPI documentation is available a
 2. Review [the architecture](SPECIFICATION/ARCHITECTURE.md).
 3. Understand the [knowledge object model](SPECIFICATION/KNOWLEDGE-MODEL.md).
 4. Read the [Core Alpha API guide](docs/CORE-ALPHA-API.md).
-5. Review [contribution guidance](CONTRIBUTING.md) and the [roadmap](ROADMAP.md).
+5. Review [contributor identity](docs/CONTRIBUTOR-IDENTITY.md), [contribution guidance](CONTRIBUTING.md), and the [roadmap](ROADMAP.md).
 
 ## Contributing
 
