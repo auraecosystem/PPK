@@ -20,6 +20,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SCHEMA = ROOT / "schemas" / "knowledge.schema.json"
+DEFAULT_CONTRIBUTOR_SCHEMA = ROOT / "schemas" / "contributor.schema.json"
 SOURCE_ID = re.compile(r"^ppk:source/[A-Za-z0-9][A-Za-z0-9._~/-]*$")
 SOURCE_TYPES = {"publication", "website", "dataset", "book", "archive", "interview", "other"}
 
@@ -70,6 +71,21 @@ def initialize_database(db_path: str) -> None:
                 PRIMARY KEY (id, revision),
                 FOREIGN KEY (id) REFERENCES evidence_sources(id)
             );
+            CREATE TABLE IF NOT EXISTS contributors (
+                id TEXT PRIMARY KEY,
+                revision INTEGER NOT NULL CHECK (revision >= 1),
+                contributor_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS contributor_revisions (
+                id TEXT NOT NULL,
+                revision INTEGER NOT NULL,
+                contributor_json TEXT NOT NULL,
+                recorded_at TEXT NOT NULL,
+                PRIMARY KEY (id, revision),
+                FOREIGN KEY (id) REFERENCES contributors(id)
+            );
             CREATE INDEX IF NOT EXISTS idx_knowledge_updated
                 ON knowledge_records(updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_sources_updated
@@ -86,12 +102,17 @@ def create_app(
     database = str(db_path or os.environ.get("PPK_DATABASE_PATH", "ppk.sqlite3"))
     schema_file = Path(schema_path or os.environ.get("PPK_SCHEMA_PATH", DEFAULT_SCHEMA))
     schema = json.loads(schema_file.read_text(encoding="utf-8"))
+    contributor_schema = json.loads(DEFAULT_CONTRIBUTOR_SCHEMA.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
+    Draft202012Validator.check_schema(contributor_schema)
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    contributor_validator = Draft202012Validator(
+        contributor_schema, format_checker=FormatChecker()
+    )
 
     app = FastAPI(
         title="Project Public Knowledge API",
-        version="0.2.0",
+        version="0.3.0",
         description=(
             "PPK Core Alpha API for public, versioned knowledge records and evidence sources. "
             "Verification labels describe review state; they are not guarantees of truth."
@@ -100,6 +121,7 @@ def create_app(
             {"name": "system", "description": "Service health and capability."},
             {"name": "knowledge", "description": "Public knowledge records and revision history."},
             {"name": "sources", "description": "Evidence-source metadata and revision history."},
+            {"name": "contributors", "description": "Public contributor identities and attribution history."},
             {"name": "discovery", "description": "Lexical discovery across public knowledge records."},
         ],
     )
@@ -131,6 +153,55 @@ def create_app(
                 },
             )
 
+    def validate_references(record: dict[str, Any]) -> None:
+        missing_sources: set[str] = set()
+        missing_contributors: set[str] = set()
+        with closing(connect(database)) as connection:
+            for evidence in record.get("evidence", []):
+                for source_id in evidence.get("source_ids", []):
+                    found = connection.execute(
+                        "SELECT 1 FROM evidence_sources WHERE id = ?", (source_id,)
+                    ).fetchone()
+                    if found is None:
+                        missing_sources.add(source_id)
+            for author in record.get("authors", []):
+                identifier = author.get("identifier", "")
+                if isinstance(identifier, str) and identifier.startswith("ppk:contributor/"):
+                    found = connection.execute(
+                        "SELECT 1 FROM contributors WHERE id = ?", (identifier,)
+                    ).fetchone()
+                    if found is None:
+                        missing_contributors.add(identifier)
+        if missing_sources or missing_contributors:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "unresolved_knowledge_references",
+                    "missing_source_ids": sorted(missing_sources),
+                    "missing_contributor_ids": sorted(missing_contributors),
+                },
+            )
+
+    def validate_contributor(contributor: dict[str, Any]) -> None:
+        errors = sorted(
+            contributor_validator.iter_errors(contributor),
+            key=lambda error: list(error.path),
+        )
+        if errors:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "invalid_contributor",
+                    "errors": [
+                        {
+                            "path": "/" + "/".join(str(part) for part in error.absolute_path),
+                            "message": error.message,
+                        }
+                        for error in errors
+                    ],
+                },
+            )
+
     def validate_source(source: dict[str, Any]) -> None:
         errors: list[dict[str, str]] = []
         if not isinstance(source.get("id"), str) or not SOURCE_ID.fullmatch(source["id"]):
@@ -158,6 +229,7 @@ def create_app(
     @app.post("/v1/knowledge", status_code=201, tags=["knowledge"])
     def create_knowledge(record: dict[str, Any], response: Response) -> dict[str, Any]:
         validate_record(record)
+        validate_references(record)
         now = utc_now()
         payload = json.dumps(record, ensure_ascii=False, sort_keys=True)
         try:
@@ -312,6 +384,7 @@ def create_app(
         if record.get("id") != record_id:
             raise HTTPException(status_code=400, detail={"code": "immutable_identifier"})
         validate_record(record)
+        validate_references(record)
         now = utc_now()
         with closing(connect(database)) as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -350,6 +423,143 @@ def create_app(
         response.headers["ETag"] = f'"{next_revision}"'
         return {
             "record": record,
+            "revision": next_revision,
+            "created_at": current["created_at"],
+            "updated_at": now,
+        }
+
+    @app.post("/v1/contributors", status_code=201, tags=["contributors"])
+    def create_contributor(contributor: dict[str, Any], response: Response) -> dict[str, Any]:
+        validate_contributor(contributor)
+        now = utc_now()
+        payload = json.dumps(contributor, ensure_ascii=False, sort_keys=True)
+        try:
+            with closing(connect(database)) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    "INSERT INTO contributors (id, revision, contributor_json, created_at, updated_at) VALUES (?, 1, ?, ?, ?)",
+                    (contributor["id"], payload, now, now),
+                )
+                connection.execute(
+                    "INSERT INTO contributor_revisions (id, revision, contributor_json, recorded_at) VALUES (?, 1, ?, ?)",
+                    (contributor["id"], payload, now),
+                )
+                connection.commit()
+        except sqlite3.IntegrityError:
+            raise HTTPException(status_code=409, detail={"code": "contributor_id_exists", "id": contributor["id"]})
+        response.headers["ETag"] = '"1"'
+        return {"contributor": contributor, "revision": 1, "created_at": now, "updated_at": now}
+
+    @app.get("/v1/contributors", tags=["contributors"])
+    def list_contributors(
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ) -> dict[str, Any]:
+        with closing(connect(database)) as connection:
+            rows = connection.execute(
+                "SELECT revision, contributor_json, created_at, updated_at "
+                "FROM contributors ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        return {
+            "items": [
+                {
+                    "contributor": json.loads(row["contributor_json"]),
+                    "revision": row["revision"],
+                    "created_at": row["created_at"],
+                    "updated_at": row["updated_at"],
+                }
+                for row in rows
+            ],
+            "count": len(rows),
+            "limit": limit,
+            "offset": offset,
+        }
+
+    @app.get("/v1/contributors/{contributor_id:path}/revisions", tags=["contributors"])
+    def list_contributor_revisions(contributor_id: str) -> dict[str, Any]:
+        with closing(connect(database)) as connection:
+            rows = connection.execute(
+                "SELECT revision, contributor_json, recorded_at FROM contributor_revisions "
+                "WHERE id = ? ORDER BY revision ASC",
+                (contributor_id,),
+            ).fetchall()
+        if not rows:
+            raise HTTPException(status_code=404, detail={"code": "contributor_not_found", "id": contributor_id})
+        return {
+            "id": contributor_id,
+            "items": [
+                {
+                    "revision": row["revision"],
+                    "contributor": json.loads(row["contributor_json"]),
+                    "recorded_at": row["recorded_at"],
+                }
+                for row in rows
+            ],
+        }
+
+    @app.get("/v1/contributors/{contributor_id:path}", tags=["contributors"])
+    def get_contributor(contributor_id: str, response: Response) -> dict[str, Any]:
+        with closing(connect(database)) as connection:
+            row = connection.execute(
+                "SELECT revision, contributor_json, created_at, updated_at "
+                "FROM contributors WHERE id = ?",
+                (contributor_id,),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail={"code": "contributor_not_found", "id": contributor_id})
+        response.headers["ETag"] = f'"{row["revision"]}"'
+        return {
+            "contributor": json.loads(row["contributor_json"]),
+            "revision": row["revision"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    @app.put("/v1/contributors/{contributor_id:path}", tags=["contributors"])
+    def update_contributor(
+        contributor_id: str,
+        contributor: dict[str, Any],
+        response: Response,
+        expected_revision: int = Query(ge=1),
+    ) -> dict[str, Any]:
+        if contributor.get("id") != contributor_id:
+            raise HTTPException(status_code=400, detail={"code": "immutable_identifier"})
+        validate_contributor(contributor)
+        now = utc_now()
+        with closing(connect(database)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current = connection.execute(
+                "SELECT revision, created_at FROM contributors WHERE id = ?",
+                (contributor_id,),
+            ).fetchone()
+            if current is None:
+                connection.rollback()
+                raise HTTPException(status_code=404, detail={"code": "contributor_not_found", "id": contributor_id})
+            if current["revision"] != expected_revision:
+                connection.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "revision_conflict",
+                        "expected_revision": expected_revision,
+                        "current_revision": current["revision"],
+                    },
+                )
+            next_revision = current["revision"] + 1
+            payload = json.dumps(contributor, ensure_ascii=False, sort_keys=True)
+            connection.execute(
+                "UPDATE contributors SET revision = ?, contributor_json = ?, updated_at = ? WHERE id = ?",
+                (next_revision, payload, now, contributor_id),
+            )
+            connection.execute(
+                "INSERT INTO contributor_revisions (id, revision, contributor_json, recorded_at) VALUES (?, ?, ?, ?)",
+                (contributor_id, next_revision, payload, now),
+            )
+            connection.commit()
+        response.headers["ETag"] = f'"{next_revision}"'
+        return {
+            "contributor": contributor,
             "revision": next_revision,
             "created_at": current["created_at"],
             "updated_at": now,
