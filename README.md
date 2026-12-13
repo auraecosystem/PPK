@@ -38,7 +38,8 @@ The API supports SQLite for local development and PostgreSQL with versioned SQL 
 - `docs/Buildup.mkdn` — original foundational project buildup.
 - `SPECIFICATION/` — normative and explanatory system specifications.
 - `schemas/` — machine-readable knowledge and contributor data contracts.
-- `backend/ppk_api/` — FastAPI service and SQLite persistence.
+- `backend/ppk_api/` — FastAPI service, SQLite/PostgreSQL persistence, and bearer-token authorization.
+- `scripts/issue_api_token.py` — local API token issuance helper.
 - `tests/` — schema and API contract tests.
 - `docs/CORE-ALPHA-API.md` — local setup, endpoints, and current boundaries.
 - `docs/CONTRIBUTOR-IDENTITY.md` — contributor identity and attribution contract.
@@ -67,6 +68,7 @@ The API is served at http://127.0.0.1:8000. OpenAPI documentation is available a
 - Versioned contributor identity registry with create, list, retrieve, update, and revision history.
 - Runtime validation of evidence source IDs and PPK contributor author IDs against registered records.
 - Append-only hash-chained provenance events and an integrity-verification endpoint.
+- Role-based bearer authentication with public reads and protected mutations.
 - Bearer-token authentication with reader, contributor, curator, and admin roles.
 - Public reads, protected writes, and authenticated credential attribution in provenance events.
 - Automated schema and API tests in GitHub Actions.
