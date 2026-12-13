@@ -29,7 +29,7 @@ PPK is not a claim that all published material is true. Public availability, pop
 
 ## Project status
 
-PPK Core Alpha 0.4.0 adds a hash-chained provenance event ledger for knowledge creation and revision. Declared actor attribution remains unverified until authentication is implemented.
+PPK Core Alpha 0.5.0 adds a PostgreSQL persistence backend and versioned SQL migrations alongside the existing SQLite development backend. The provenance event ledger remains hash-chained, with actor attribution unverified until authentication is implemented.
 
 The API supports SQLite for local development and PostgreSQL with versioned SQL migrations. Authentication, authorization, production operations, private workspaces, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
 
