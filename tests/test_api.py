@@ -1,4 +1,7 @@
+import os
 import sqlite3
+
+import psycopg
 import tempfile
 import unittest
 from pathlib import Path
@@ -287,6 +290,39 @@ class KnowledgeApiTests(unittest.TestCase):
         response = self.client.post("/v1/contributors", json=contributor)
         self.assertEqual(response.status_code, 409)
 
+
+
+class PostgresPersistenceTests(unittest.TestCase):
+    """Integration coverage enabled when PPK_TEST_DATABASE_URL is configured."""
+    @classmethod
+    def setUpClass(cls):
+        cls.database_url = os.environ.get("PPK_TEST_DATABASE_URL")
+        if not cls.database_url:
+            raise unittest.SkipTest("PPK_TEST_DATABASE_URL is not configured")
+    def setUp(self):
+        self.client = TestClient(create_app(self.database_url))
+        self.client.__enter__()
+        with psycopg.connect(self.database_url) as connection:
+            connection.execute("TRUNCATE TABLE provenance_events, knowledge_revisions, knowledge_records, source_revisions, evidence_sources, contributor_revisions, contributors RESTART IDENTITY CASCADE")
+    def tearDown(self):
+        self.client.__exit__(None, None, None)
+    def test_postgres_migrations_and_knowledge_lifecycle(self):
+        self.assertEqual(self.client.get("/health").json()["version"], "0.4.0")
+        record = KnowledgeApiTests.record(self)
+        self.assertEqual(self.client.post("/v1/knowledge", json=record).status_code, 201)
+        changed = dict(record)
+        changed["title"] = "PostgreSQL revision"
+        changed["version"] = "1.1.0"
+        updated = self.client.put("/v1/knowledge/ppk:knowledge/api-test-001?expected_revision=1", json=changed)
+        self.assertEqual(updated.status_code, 200)
+        self.assertTrue(self.client.get("/v1/provenance/verify").json()["valid"])
+        events = self.client.get("/v1/provenance/events").json()["items"]
+        self.assertEqual([e["event_type"] for e in events], ["knowledge.created", "knowledge.revised"])
+        from backend.ppk_api.main import initialize_database
+        initialize_database(self.database_url)
+        with psycopg.connect(self.database_url) as connection:
+            versions = connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
+        self.assertEqual(versions, 1)
 
 
 if __name__ == "__main__":
