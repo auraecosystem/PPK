@@ -29,16 +29,17 @@ PPK is not a claim that all published material is true. Public availability, pop
 
 ## Project status
 
-PPK Core Alpha 0.4.0 adds a hash-chained provenance event ledger for knowledge creation and revision. Declared actor attribution remains unverified until authentication is implemented.
+PPK Core Alpha 0.6.0 adds bearer-token authentication and role-based write access. Authenticated credential subjects are recorded in knowledge provenance events; contributor credentials are bound to registered contributor IDs.
 
-The executable API remains an early development service using SQLite. Production PostgreSQL, private workspaces, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
+The API supports SQLite for local development and PostgreSQL with versioned SQL migrations. Interactive accounts, OAuth/OIDC, MFA, private workspaces, production operations, semantic search, the public web explorer, notebook execution, graph services, and AI retrieval are not yet implemented.
 
 ## Repository map
 
 - `docs/Buildup.mkdn` — original foundational project buildup.
 - `SPECIFICATION/` — normative and explanatory system specifications.
 - `schemas/` — machine-readable knowledge and contributor data contracts.
-- `backend/ppk_api/` — FastAPI service and SQLite persistence.
+- `backend/ppk_api/` — FastAPI service, SQLite/PostgreSQL persistence, and bearer-token authorization.
+- `scripts/issue_api_token.py` — local API token issuance helper.
 - `tests/` — schema and API contract tests.
 - `docs/CORE-ALPHA-API.md` — local setup, endpoints, and current boundaries.
 - `docs/CONTRIBUTOR-IDENTITY.md` — contributor identity and attribution contract.
@@ -54,7 +55,7 @@ Use Python 3.12 or newer:
     python -m pip install -r requirements-dev.txt
     uvicorn backend.ppk_api.main:app --reload
 
-The API is served at http://127.0.0.1:8000. OpenAPI documentation is available at /docs. Set PPK_DATABASE_PATH to select a different SQLite database file.
+The API is served at http://127.0.0.1:8000. OpenAPI documentation is available at /docs. Set PPK_DATABASE_PATH to select a SQLite file, or PPK_DATABASE_URL to use PostgreSQL and apply pending migrations.
 
 ## Core Alpha capabilities
 
@@ -67,6 +68,9 @@ The API is served at http://127.0.0.1:8000. OpenAPI documentation is available a
 - Versioned contributor identity registry with create, list, retrieve, update, and revision history.
 - Runtime validation of evidence source IDs and PPK contributor author IDs against registered records.
 - Append-only hash-chained provenance events and an integrity-verification endpoint.
+- Role-based bearer authentication with public reads and protected mutations.
+- Bearer-token authentication with reader, contributor, curator, and admin roles.
+- Public reads, protected writes, and authenticated credential attribution in provenance events.
 - Automated schema and API tests in GitHub Actions.
 
 ## Start here
@@ -88,3 +92,34 @@ Project governance and licensing decisions are documented separately. Each knowl
 ## Acknowledgements
 
 PPK is an Aura Ecosystem initiative. Its specifications are designed to remain interoperable with external research, education, archival, and AI systems.
+
+
+## Configure API authentication
+
+Mutation endpoints require bearer credentials. Public read endpoints remain
+available without a token. If `PPK_API_TOKENS` is unset or empty, write
+operations fail closed with HTTP 503.
+
+Issue a token locally:
+
+    python scripts/issue_api_token.py --subject contributor:alice --role contributor --contributor-id ppk:contributor/alice
+
+The command prints the bearer secret once and a digest-only JSON entry. Store
+the plaintext token in a secret manager and configure the JSON entry in the
+`PPK_API_TOKENS` environment variable. Never commit plaintext tokens or the
+environment variable to the repository. Restart/redeploy after changing the
+configuration; removing a digest revokes its token after the new configuration
+is loaded.
+
+Roles are hierarchical: `reader` can authenticate and read; `contributor`
+can create/update knowledge and evidence sources; `curator` can also create
+and update contributor registry records; `admin` has all these permissions.
+Contributor credentials must include a registered `ppk:contributor/...` ID
+and may only submit knowledge records that attribute that same contributor.
+Curator/admin credentials are service/operator credentials and are not proof
+of a natural person's identity.
+
+The API stores only SHA-256 token digests in configuration, not plaintext
+tokens. Configure expiry timestamps where practical and rotate/revoke tokens
+through the deployment secret configuration. This is API-key authentication,
+not interactive user accounts, OAuth/OIDC, MFA, or identity verification.
