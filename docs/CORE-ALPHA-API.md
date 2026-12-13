@@ -1,4 +1,4 @@
-# PPK Core Alpha API (0.6.0)
+# PPK Core Alpha API (0.7.0)
 
 This release adds bearer-token authentication and role-based access to write
 operations while retaining public read access. It remains an early development service,
@@ -177,3 +177,30 @@ Curator/admin subjects are trusted service/operator labels supplied by the
 deployment configuration. Contributor identity profiles remain attribution
 records, not identity verification. Private workspaces and tenant isolation
 remain out of scope.
+
+
+## Persistent credential lifecycle (0.7.0)
+
+The service supports database-managed bearer credentials in addition to
+environment-configured bootstrap credentials. Management endpoints require an
+admin credential:
+
+- POST /v1/auth/credentials — issue a credential with subject, role,
+  optional contributor ID, and optional timezone-aware future expiry.
+- GET /v1/auth/credentials — list metadata and lifecycle status. Digests and
+  plaintext tokens are never returned.
+- POST /v1/auth/credentials/{id}/revoke — revoke an active managed credential.
+- POST /v1/auth/credentials/{id}/rotate — atomically revoke and replace a
+  managed credential without changing its subject or role.
+- GET /v1/auth/credential-events — paginated lifecycle audit events.
+
+The plaintext token is returned only in the successful issue/rotate response.
+It cannot be recovered. Environment-configured credentials remain supported
+for bootstrap and are not managed by these database endpoints. Rotation is the
+recommended way to replace the currently authenticated management credential;
+direct self-revocation is rejected.
+
+Credential records store only SHA-256 digests. Lifecycle events record the
+credential ID, action, actor subject, time, and non-secret metadata. This is
+not a full account system, MFA, OAuth/OIDC, tenant isolation, or a production
+security certification.
