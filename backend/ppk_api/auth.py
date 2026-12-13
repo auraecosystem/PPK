@@ -11,7 +11,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -26,11 +26,14 @@ class AuthPrincipal:
     subject: str
     role: str
     contributor_id: str | None = None
+    credential_id: str | None = None
 
     def event_identity(self) -> dict[str, str]:
         identity = {"subject": self.subject, "role": self.role}
         if self.contributor_id:
             identity["contributor_id"] = self.contributor_id
+        if self.credential_id:
+            identity["credential_id"] = self.credential_id
         return identity
 
 
@@ -84,14 +87,15 @@ def load_token_records(raw: str | None = None, records: list[dict[str, Any]] | N
     return normalized
 
 
-def require_role(tokens: list[dict[str, Any]], minimum_role: str):
+def require_role(tokens: list[dict[str, Any]] | Callable[[], list[dict[str, Any]]], minimum_role: str):
     if minimum_role not in ROLE_LEVELS:
         raise ValueError(f"Unknown PPK role: {minimum_role}")
 
     def dependency(
         credentials: HTTPAuthorizationCredentials | None = Depends(_BEARER),
     ) -> AuthPrincipal:
-        if not tokens:
+        available_tokens = tokens() if callable(tokens) else tokens
+        if not available_tokens:
             raise HTTPException(
                 status_code=503,
                 detail={"code": "authentication_not_configured", "message": "Write access is disabled until PPK_API_TOKENS is configured."},
@@ -104,7 +108,7 @@ def require_role(tokens: list[dict[str, Any]], minimum_role: str):
             )
         digest = hashlib.sha256(credentials.credentials.encode("utf-8")).hexdigest()
         matched = None
-        for entry in tokens:
+        for entry in available_tokens:
             if hmac.compare_digest(digest, entry["token_sha256"]):
                 matched = entry
         if matched is None:
@@ -127,6 +131,7 @@ def require_role(tokens: list[dict[str, Any]], minimum_role: str):
             subject=matched["subject"],
             role=matched["role"],
             contributor_id=matched.get("contributor_id"),
+            credential_id=matched.get("credential_id"),
         )
 
     return dependency
