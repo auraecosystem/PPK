@@ -53,7 +53,7 @@ class KnowledgeApiTests(unittest.TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
-        self.assertEqual(response.json()["version"], "0.2.0")
+        self.assertEqual(response.json()["version"], "0.3.0")
 
     def test_create_get_and_list_record(self):
         record = self.record()
@@ -170,6 +170,99 @@ class KnowledgeApiTests(unittest.TestCase):
         history = self.client.get("/v1/sources/ppk:source/example-paper-001/revisions")
         self.assertEqual(history.status_code, 200)
         self.assertEqual([item["revision"] for item in history.json()["items"]], [1, 2])
+
+
+    def contributor(self):
+        return {
+            "schema_version": "1.0.0",
+            "id": "ppk:contributor/api-test-author",
+            "display_name": "API Test Author",
+            "kind": "person",
+            "identifiers": [],
+            "affiliations": [],
+            "visibility": "public",
+        }
+
+    def test_contributor_registry_and_revision_history(self):
+        contributor = self.contributor()
+        created = self.client.post("/v1/contributors", json=contributor)
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.json()["revision"], 1)
+        fetched = self.client.get("/v1/contributors/ppk:contributor/api-test-author")
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(fetched.json()["contributor"]["display_name"], "API Test Author")
+
+        updated = dict(contributor)
+        updated["display_name"] = "Updated API Test Author"
+        response = self.client.put(
+            "/v1/contributors/ppk:contributor/api-test-author?expected_revision=1",
+            json=updated,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["revision"], 2)
+        stale = self.client.put(
+            "/v1/contributors/ppk:contributor/api-test-author?expected_revision=1",
+            json=updated,
+        )
+        self.assertEqual(stale.status_code, 409)
+        history = self.client.get(
+            "/v1/contributors/ppk:contributor/api-test-author/revisions"
+        )
+        self.assertEqual([x["revision"] for x in history.json()["items"]], [1, 2])
+
+    def test_knowledge_rejects_unregistered_evidence_source(self):
+        record = self.record()
+        record["evidence"] = [{
+            "id": "evidence-1",
+            "relation": "supports",
+            "description": "References a source that has not been registered.",
+            "source_ids": ["ppk:source/not-registered"],
+        }]
+        response = self.client.post("/v1/knowledge", json=record)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(
+            response.json()["detail"]["code"], "unresolved_knowledge_references"
+        )
+        self.assertEqual(
+            response.json()["detail"]["missing_source_ids"],
+            ["ppk:source/not-registered"],
+        )
+
+    def test_knowledge_rejects_unregistered_contributor_identity(self):
+        record = self.record()
+        record["authors"][0]["identifier"] = "ppk:contributor/not-registered"
+        response = self.client.post("/v1/knowledge", json=record)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(
+            response.json()["detail"]["missing_contributor_ids"],
+            ["ppk:contributor/not-registered"],
+        )
+
+    def test_knowledge_accepts_registered_source_and_contributor_links(self):
+        source_response = self.client.post("/v1/sources", json=self.source())
+        self.assertEqual(source_response.status_code, 201)
+        contributor_response = self.client.post(
+            "/v1/contributors", json=self.contributor()
+        )
+        self.assertEqual(contributor_response.status_code, 201)
+
+        record = self.record()
+        record["authors"][0]["identifier"] = "ppk:contributor/api-test-author"
+        record["evidence"] = [{
+            "id": "evidence-1",
+            "relation": "supports",
+            "description": "Registered source supports this record.",
+            "source_ids": ["ppk:source/example-paper-001"],
+        }]
+        response = self.client.post("/v1/knowledge", json=record)
+        self.assertEqual(response.status_code, 201)
+
+    def test_contributor_duplicate_identifier_conflicts(self):
+        contributor = self.contributor()
+        self.client.post("/v1/contributors", json=contributor)
+        response = self.client.post("/v1/contributors", json=contributor)
+        self.assertEqual(response.status_code, 409)
+
 
 
 if __name__ == "__main__":
