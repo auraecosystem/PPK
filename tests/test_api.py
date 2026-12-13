@@ -1,3 +1,8 @@
+import hashlib
+import os
+import sqlite3
+
+import psycopg
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +15,10 @@ from backend.ppk_api.main import create_app
 class KnowledgeApiTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.client = TestClient(create_app(Path(self.temp_dir.name) / "test.sqlite3"))
+        self.database_path = Path(self.temp_dir.name) / "test.sqlite3"
+        self.token = "ppk-test-admin-token"
+        token_config = [{"token_sha256": hashlib.sha256(self.token.encode()).hexdigest(), "subject": "test:admin", "role": "admin"}]
+        self.client = TestClient(create_app(self.database_path, auth_tokens=token_config), headers={"Authorization": f"Bearer {self.token}"})
         self.client.__enter__()
 
     def tearDown(self):
@@ -49,11 +57,82 @@ class KnowledgeApiTests(unittest.TestCase):
             "published_at": "2026-01-01",
         }
 
+    def test_public_reads_remain_open_but_writes_require_credentials(self):
+        anonymous = TestClient(create_app(Path(self.temp_dir.name) / "anonymous.sqlite3", auth_tokens=[]))
+        anonymous.__enter__()
+        self.assertEqual(anonymous.get("/health").status_code, 200)
+        self.assertEqual(anonymous.get("/v1/knowledge").status_code, 200)
+        denied = anonymous.post("/v1/knowledge", json=self.record())
+        self.assertEqual(denied.status_code, 503)
+        self.assertEqual(denied.json()["detail"]["code"], "authentication_not_configured")
+        anonymous.__exit__(None, None, None)
+
+    def test_invalid_bearer_token_is_rejected(self):
+        anonymous = TestClient(self.client.app, headers={"Authorization": "Bearer not-a-valid-token"})
+        response = anonymous.post("/v1/knowledge", json=self.record())
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["detail"]["code"], "invalid_bearer_token")
+
+    def test_reader_can_read_but_cannot_write(self):
+        reader_token = "ppk-test-reader-token"
+        config = [{"token_sha256": hashlib.sha256(reader_token.encode()).hexdigest(), "subject": "test:reader", "role": "reader"}]
+        reader = TestClient(create_app(Path(self.temp_dir.name) / "reader.sqlite3", auth_tokens=config), headers={"Authorization": f"Bearer {reader_token}"})
+        reader.__enter__()
+        self.assertEqual(reader.get("/v1/knowledge").status_code, 200)
+        denied = reader.post("/v1/knowledge", json=self.record())
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.json()["detail"]["code"], "insufficient_role")
+        reader.__exit__(None, None, None)
+
+    def test_contributor_token_must_match_registered_author_identity(self):
+        contributor_token = "ppk-test-contributor-token"
+        contributor_id = "ppk:contributor/api-test-author"
+        config = [{"token_sha256": hashlib.sha256(contributor_token.encode()).hexdigest(), "subject": "test:author", "role": "contributor", "contributor_id": contributor_id}]
+        client = TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {contributor_token}"})
+        client.__enter__()
+        record = self.record()
+        denied = client.post("/v1/knowledge", json=record)
+        self.assertEqual(denied.status_code, 403)
+        self.client.post("/v1/contributors", json=self.contributor())
+        malformed = self.record()
+        malformed["authors"] = [None]
+        invalid = client.post("/v1/knowledge", json=malformed)
+        self.assertEqual(invalid.status_code, 422)
+        self.assertEqual(invalid.json()["detail"]["code"], "invalid_knowledge_record")
+        record["authors"][0]["identifier"] = contributor_id
+        accepted = client.post("/v1/knowledge", json=record)
+        self.assertEqual(accepted.status_code, 201)
+        event = self.client.get("/v1/provenance/events").json()["items"][0]
+        self.assertEqual(event["actor_identity"]["contributor_id"], contributor_id)
+        client.__exit__(None, None, None)
+
+    def test_expired_token_is_rejected(self):
+        expired_token = "ppk-test-expired-token"
+        config = [{"token_sha256": hashlib.sha256(expired_token.encode()).hexdigest(), "subject": "test:expired", "role": "admin", "expires_at": "2000-01-01T00:00:00Z"}]
+        with TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {expired_token}"}) as expired:
+            response = expired.post("/v1/knowledge", json=self.record())
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(response.json()["detail"]["code"], "expired_bearer_token")
+
+    def test_reader_cannot_manage_contributor_registry(self):
+        reader_token = "ppk-test-reader-curator"
+        config = [{"token_sha256": hashlib.sha256(reader_token.encode()).hexdigest(), "subject": "test:reader", "role": "reader"}]
+        with TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {reader_token}"}) as reader:
+            response = reader.post("/v1/contributors", json=self.contributor())
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json()["detail"]["code"], "insufficient_role")
+
+    def test_auth_me_returns_credential_principal(self):
+        response = self.client.get("/v1/auth/me")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["role"], "admin")
+        self.assertEqual(response.json()["subject"], "test:admin")
+
     def test_health(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
-        self.assertEqual(response.json()["version"], "0.3.0")
+        self.assertEqual(response.json()["version"], "0.6.0")
 
     def test_create_get_and_list_record(self):
         record = self.record()
@@ -111,6 +190,31 @@ class KnowledgeApiTests(unittest.TestCase):
         history = self.client.get("/v1/knowledge/ppk:knowledge/api-test-001/revisions")
         self.assertEqual(history.status_code, 200)
         self.assertEqual([item["revision"] for item in history.json()["items"]], [1, 2])
+
+    def test_provenance_ledger_records_create_and_update(self):
+        self.client.post("/v1/knowledge", json=self.record())
+        changed = dict(self.record())
+        changed["title"] = "Changed"
+        changed["version"] = "1.1.0"
+        self.client.put("/v1/knowledge/ppk:knowledge/api-test-001?expected_revision=1", json=changed)
+        events = self.client.get("/v1/provenance/events").json()["items"]
+        self.assertEqual([e["event_type"] for e in events], ["knowledge.created", "knowledge.revised"])
+        self.assertEqual(events[0]["actor_attribution"], "authenticated_api_credential")
+        self.assertEqual(events[0]["actor_identity"]["subject"], "test:admin")
+        self.assertEqual(events[1]["previous_hash"], events[0]["event_hash"])
+        self.assertEqual(events[1]["actor_identity"]["subject"], "test:admin")
+        verified = self.client.get("/v1/provenance/verify").json()
+        self.assertTrue(verified["valid"])
+        self.assertEqual(verified["checked_events"], 2)
+
+    def test_provenance_verifier_detects_tampering(self):
+        self.client.post("/v1/knowledge", json=self.record())
+        with sqlite3.connect(Path(self.temp_dir.name) / "test.sqlite3") as db:
+            db.execute("UPDATE provenance_events SET event_json = ? WHERE sequence = 1", ('{"tampered":true}',))
+            db.commit()
+        verified = self.client.get("/v1/provenance/verify").json()
+        self.assertFalse(verified["valid"])
+        self.assertEqual(verified["failed_sequence"], 1)
 
     def test_missing_record_returns_404(self):
         response = self.client.get("/v1/knowledge/ppk:knowledge/missing")
@@ -263,6 +367,41 @@ class KnowledgeApiTests(unittest.TestCase):
         response = self.client.post("/v1/contributors", json=contributor)
         self.assertEqual(response.status_code, 409)
 
+
+
+class PostgresPersistenceTests(unittest.TestCase):
+    """Integration coverage enabled when PPK_TEST_DATABASE_URL is configured."""
+    @classmethod
+    def setUpClass(cls):
+        cls.database_url = os.environ.get("PPK_TEST_DATABASE_URL")
+        if not cls.database_url:
+            raise unittest.SkipTest("PPK_TEST_DATABASE_URL is not configured")
+    def setUp(self):
+        self.token = "ppk-test-admin-token"
+        token_config = [{"token_sha256": hashlib.sha256(self.token.encode()).hexdigest(), "subject": "test:admin", "role": "admin"}]
+        self.client = TestClient(create_app(self.database_url, auth_tokens=token_config), headers={"Authorization": f"Bearer {self.token}"})
+        self.client.__enter__()
+        with psycopg.connect(self.database_url) as connection:
+            connection.execute("TRUNCATE TABLE provenance_events, knowledge_revisions, knowledge_records, source_revisions, evidence_sources, contributor_revisions, contributors RESTART IDENTITY CASCADE")
+    def tearDown(self):
+        self.client.__exit__(None, None, None)
+    def test_postgres_migrations_and_knowledge_lifecycle(self):
+        self.assertEqual(self.client.get("/health").json()["version"], "0.6.0")
+        record = KnowledgeApiTests.record(self)
+        self.assertEqual(self.client.post("/v1/knowledge", json=record).status_code, 201)
+        changed = dict(record)
+        changed["title"] = "PostgreSQL revision"
+        changed["version"] = "1.1.0"
+        updated = self.client.put("/v1/knowledge/ppk:knowledge/api-test-001?expected_revision=1", json=changed)
+        self.assertEqual(updated.status_code, 200)
+        self.assertTrue(self.client.get("/v1/provenance/verify").json()["valid"])
+        events = self.client.get("/v1/provenance/events").json()["items"]
+        self.assertEqual([e["event_type"] for e in events], ["knowledge.created", "knowledge.revised"])
+        from backend.ppk_api.main import initialize_database
+        initialize_database(self.database_url)
+        with psycopg.connect(self.database_url) as connection:
+            versions = connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
+        self.assertEqual(versions, 1)
 
 
 if __name__ == "__main__":
