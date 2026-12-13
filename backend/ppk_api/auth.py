@@ -59,7 +59,7 @@ def load_token_records(raw: str | None = None, records: list[dict[str, Any]] | N
             raise ValueError("Duplicate token digest in PPK_API_TOKENS")
         if not isinstance(subject, str) or not subject.strip():
             raise ValueError("Each token entry requires a non-empty subject")
-        if role not in ROLE_LEVELS:
+        if not isinstance(role, str) or role not in ROLE_LEVELS:
             raise ValueError("Token role must be reader, contributor, curator, or admin")
         if role == "contributor" and (not isinstance(contributor_id, str) or not contributor_id.startswith("ppk:contributor/")):
             raise ValueError("Contributor credentials require a ppk:contributor/... contributor_id")
