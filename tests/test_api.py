@@ -15,9 +15,10 @@ from backend.ppk_api.main import create_app
 class KnowledgeApiTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
+        self.database_path = Path(self.temp_dir.name) / "test.sqlite3"
         self.token = "ppk-test-admin-token"
         token_config = [{"token_sha256": hashlib.sha256(self.token.encode()).hexdigest(), "subject": "test:admin", "role": "admin"}]
-        self.client = TestClient(create_app(Path(self.temp_dir.name) / "test.sqlite3", auth_tokens=token_config), headers={"Authorization": f"Bearer {self.token}"})
+        self.client = TestClient(create_app(self.database_path, auth_tokens=token_config), headers={"Authorization": f"Bearer {self.token}"})
         self.client.__enter__()
 
     def tearDown(self):
@@ -83,7 +84,7 @@ class KnowledgeApiTests(unittest.TestCase):
         contributor_token = "ppk-test-contributor-token"
         contributor_id = "ppk:contributor/api-test-author"
         config = [{"token_sha256": hashlib.sha256(contributor_token.encode()).hexdigest(), "subject": "test:author", "role": "contributor", "contributor_id": contributor_id}]
-        client = TestClient(self.client.app, headers={"Authorization": f"Bearer {contributor_token}"})
+        client = TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {contributor_token}"})
         record = self.record()
         denied = client.post("/v1/knowledge", json=record)
         self.assertEqual(denied.status_code, 403)
@@ -104,7 +105,7 @@ class KnowledgeApiTests(unittest.TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
-        self.assertEqual(response.json()["version"], "0.5.0")
+        self.assertEqual(response.json()["version"], "0.6.0")
 
     def test_create_get_and_list_record(self):
         record = self.record()
@@ -357,7 +358,7 @@ class PostgresPersistenceTests(unittest.TestCase):
     def tearDown(self):
         self.client.__exit__(None, None, None)
     def test_postgres_migrations_and_knowledge_lifecycle(self):
-        self.assertEqual(self.client.get("/health").json()["version"], "0.5.0")
+        self.assertEqual(self.client.get("/health").json()["version"], "0.6.0")
         record = KnowledgeApiTests.record(self)
         self.assertEqual(self.client.post("/v1/knowledge", json=record).status_code, 201)
         changed = dict(record)
