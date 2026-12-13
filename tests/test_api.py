@@ -128,11 +128,50 @@ class KnowledgeApiTests(unittest.TestCase):
         self.assertEqual(response.json()["role"], "admin")
         self.assertEqual(response.json()["subject"], "test:admin")
 
+    def test_managed_credential_issue_list_use_and_revoke(self):
+        issued = self.client.post("/v1/auth/credentials", json={"subject": "service:managed", "role": "contributor"})
+        self.assertEqual(issued.status_code, 201)
+        payload = issued.json()
+        credential_id = payload["credential"]["id"]
+        token = payload["token"]
+        self.assertEqual(payload["token_disclosure"], "shown_once")
+        listing = self.client.get("/v1/auth/credentials").json()
+        item = next(x for x in listing["items"] if x["id"] == credential_id)
+        self.assertEqual(item["status"], "active")
+        self.assertNotIn("token_sha256", item)
+        managed = TestClient(self.client.app, headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(managed.post("/v1/knowledge", json=self.record()).status_code, 201)
+        revoked = self.client.post(f"/v1/auth/credentials/{credential_id}/revoke")
+        self.assertEqual(revoked.status_code, 200)
+        denied = managed.post("/v1/knowledge", json=self.record())
+        self.assertEqual(denied.status_code, 401)
+        events = self.client.get("/v1/auth/credential-events").json()["items"]
+        self.assertIn("credential.revoked", [event["event_type"] for event in events])
+
+    def test_managed_credential_rotation_revokes_old_token(self):
+        issued = self.client.post("/v1/auth/credentials", json={"subject": "service:rotate", "role": "reader"})
+        credential_id = issued.json()["credential"]["id"]
+        old_token = issued.json()["token"]
+        rotated = self.client.post(f"/v1/auth/credentials/{credential_id}/rotate", json={})
+        self.assertEqual(rotated.status_code, 200)
+        new_token = rotated.json()["token"]
+        old_client = TestClient(self.client.app, headers={"Authorization": f"Bearer {old_token}"})
+        new_client = TestClient(self.client.app, headers={"Authorization": f"Bearer {new_token}"})
+        self.assertEqual(old_client.get("/v1/auth/me").status_code, 401)
+        self.assertEqual(new_client.get("/v1/auth/me").status_code, 200)
+
+    def test_non_admin_cannot_manage_credentials(self):
+        reader_token = "ppk-test-credential-reader"
+        config = [{"token_sha256": hashlib.sha256(reader_token.encode()).hexdigest(), "subject": "test:reader", "role": "reader"}]
+        with TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {reader_token}"}) as reader:
+            response = reader.post("/v1/auth/credentials", json={"subject": "service:x", "role": "reader"})
+            self.assertEqual(response.status_code, 403)
+
     def test_health(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
-        self.assertEqual(response.json()["version"], "0.6.0")
+        self.assertEqual(response.json()["version"], "0.7.0")
 
     def test_create_get_and_list_record(self):
         record = self.record()
@@ -382,7 +421,7 @@ class PostgresPersistenceTests(unittest.TestCase):
         self.client = TestClient(create_app(self.database_url, auth_tokens=token_config), headers={"Authorization": f"Bearer {self.token}"})
         self.client.__enter__()
         with psycopg.connect(self.database_url) as connection:
-            connection.execute("TRUNCATE TABLE provenance_events, knowledge_revisions, knowledge_records, source_revisions, evidence_sources, contributor_revisions, contributors RESTART IDENTITY CASCADE")
+            connection.execute("TRUNCATE TABLE credential_events, api_credentials, provenance_events, knowledge_revisions, knowledge_records, source_revisions, evidence_sources, contributor_revisions, contributors RESTART IDENTITY CASCADE")
     def tearDown(self):
         self.client.__exit__(None, None, None)
     def test_postgres_migrations_and_knowledge_lifecycle(self):
@@ -401,7 +440,7 @@ class PostgresPersistenceTests(unittest.TestCase):
         initialize_database(self.database_url)
         with psycopg.connect(self.database_url) as connection:
             versions = connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-        self.assertEqual(versions, 1)
+        self.assertEqual(versions, 2)
 
 
 if __name__ == "__main__":
