@@ -1,0 +1,676 @@
+# PPK — Project Public Knowledge
+
+## AURA ECOSYSTEM · FOUNDATIONAL INVENTION SPECIFICATION · VERSION 1.0.0
+
+We’re establishing PPK as a unified, open knowledge infrastructure for humanity.
+
+The central invention is a continuously evolving knowledge system that connects human knowledge, scientific research, discoveries, inventions, datasets, educational resources and artificial intelligence into one interoperable ecosystem.
+
+PPK will not simply be another Wikipedia, document repository or AI chatbot. Its distinguishing architecture will be the combination of knowledge provenance, evidence verification, semantic relationships, reproducible research and AI-assisted knowledge evolution.
+
+The project will be designed around one principle:
+
+Every piece of knowledge should have an identity, a history, a source, an evidence trail and a way to connect with everything it relates to.
+
+1. Foundational invention specification
+
+Project identity
+
+* Full name: Project Public Knowledge
+* Acronym: PPK
+* Repository target: auraecosystem/PPK
+* Project classification: Open Knowledge Infrastructure
+* Development model: Open-source, community-driven
+* Knowledge model: Federated, interconnected and versioned
+* AI model: Integrated, evidence-aware intelligence
+* Primary objective: Universal knowledge preservation and advancement
+* Initial specification: PPK-CORE-001
+
+The seven foundational pillars
+
+* Knowledge preservation: Preserve information, discoveries, research and historical records.
+* Knowledge accessibility: Make public knowledge freely discoverable and usable.
+* Knowledge verification: Track evidence, references, reviews and confidence.
+* Knowledge interconnection: Connect concepts across disciplines through a semantic graph.
+* Knowledge evolution: Maintain revisions, corrections, extensions and historical versions.
+* Knowledge intelligence: Apply AI to discovery, explanation, comparison and synthesis.
+* Knowledge reproduction: Enable other researchers to inspect and reproduce experiments.
+
+The PPK knowledge lifecycle
+```mermaid
+flowchart TD
+ A["Knowledge Submission"] --> B["Identity & Metadata"]
+ B --> C["Source and Evidence Capture"]
+ C --> D["Classification"]
+ D --> E["Human / Automated Review"]
+ E --> F{"Verification"}
+ F -->|Supported| G["Evidence-supported"]
+ F -->|Disputed| H["Disputed"]
+ F -->|Insufficient| I["Unverified"]
+ F -->|Rejected| J["Rejected"]
+ G --> K["Knowledge Graph"]
+ H --> K
+ I --> K
+ K --> L["Public Discovery"]
+ L --> M["AI Knowledge Synthesis"]
+ M --> N["New Questions & Research"]
+ N --> A
+```
+The critical design decision: PPK must never equate popularity, AI confidence or community votes with scientific truth.
+
+A contribution can be publicly available without being scientifically verified. Verification is an evidence-based process, not a popularity contest.
+
+2. PPK’s core technical inventions
+
+I propose six foundational subsystems.
+
+A. Universal Knowledge Identity (UKI)
+
+Every knowledge object receives a persistent identifier.
+
+Example:
+```md
+ppk:knowledge/physics/newton-laws
+ppk:research/2026/experiment-001
+ppk:dataset/material-properties-001
+ppk:invention/quantum-system-001
+```
+Each identity must survive title changes, revisions and movement between storage providers.
+
+B. Knowledge Provenance Engine (KPE)
+
+Tracks the origin, authorship, references, transformations, revisions and relationships of information.
+
+It should support provenance chains, including knowledge derived from other knowledge.
+
+C. Evidence and Verification Engine (EVE)
+
+A structured evidence system supporting:
+
+* Primary and secondary sources.
+* Peer review and expert review.
+* Experimental results.
+* Replication records.
+* Conflicting findings.
+* Corrections and retractions.
+* Verification history.
+
+D. Universal Semantic Knowledge Graph (USKG)
+
+Connects concepts, theories, researchers, discoveries, datasets and disciplines.
+
+For example:
+
+Physics → Quantum Mechanics → Quantum Computing → Algorithms → Computer Science.
+
+E. Knowledge Evolution Engine (KEE)
+
+Maintains the development history of knowledge, identifying revisions, contradictory evidence, newly discovered relationships and superseded conclusions.
+
+F. PPK Intelligence Engine (PIE)
+
+The integrated AI subsystem.
+
+It will support:
+
+* Semantic search.
+* Research assistance.
+* Question answering with citations.
+* Cross-disciplinary reasoning.
+* Knowledge gap discovery.
+* Literature synthesis.
+* Experiment documentation.
+* Dataset interpretation.
+* Contradiction detection.
+* Automatic knowledge classification.
+
+AI must produce traceable references for factual answers. It must distinguish retrieved evidence, generated explanations and speculative hypotheses.
+
+3. System architecture
+
+PPK should use a modular architecture, allowing individual components to evolve without breaking the entire ecosystem.
+```mermaid
+flowchart TB
+ U["Researchers / Students / Public"] --> W["PPK Web Portal"]
+ U --> API["PPK Public API"]
+ W --> GW["API Gateway"]
+ API --> GW
+ GW --> AUTH["Identity & Access"]
+ GW --> KS["Knowledge Service"]
+ GW --> RS["Research Service"]
+ GW --> DS["Dataset Service"]
+ GW --> VS["Verification Service"]
+ GW --> NS["Notebook Service"]
+ GW --> AI["PPK Intelligence Engine"]
+ KS --> DB[("Knowledge Database")]
+ RS --> OBJ[("Object Storage")]
+ DS --> OBJ
+ VS --> DB
+ NS --> OBJ
+ KS --> GRAPH[("Semantic Knowledge Graph")]
+ AI --> INDEX[("Search / Vector Index")]
+ AI --> GRAPH
+ AI --> DB
+ KS --> PROV["Provenance Ledger"]
+ RS --> PROV
+ VS --> PROV
+ AI --> PROV
+```
+Architectural layers
+
+Layer	Responsibilities
+Presentation	Web, mobile, explorer, playground
+Interface	REST API, SDK, search interface
+Application	Knowledge, research, notebook, community
+Intelligence	AI, semantic search, synthesis
+Trust	Provenance, verification, moderation
+Data	Relational storage, graph, object storage
+Infrastructure	Deployment, observability, backups
+
+Recommended initial technology stack
+
+These are proposed choices, not existing dependencies.
+
+Component	Initial technology
+Frontend	Next.js + TypeScript
+Backend	Python + FastAPI
+Database	PostgreSQL
+Semantic search	PostgreSQL full-text + pgvector
+Graph	PostgreSQL relationships initially; graph adapter later
+Object storage	S3-compatible storage
+AI integration	Provider-neutral model adapters
+Documentation	Markdown + MDX
+API specification	OpenAPI
+Testing	Pytest + Playwright
+CI/CD	GitHub Actions
+Deployment	Containerized services
+
+My recommendation: Start with a modular monolith, not microservices. PPK needs a reliable knowledge foundation before distributed infrastructure becomes necessary.
+
+4. Repository architecture
+```bash
+PPK/
+│
+├── README.md
+├── LICENSE
+├── CONTRIBUTING.md
+├── CODE_OF_CONDUCT.md
+├── SECURITY.md
+├── GOVERNANCE.md
+├── CITATION.cff
+├── CHANGELOG.md
+├── ROADMAP.md
+│
+├── SPECIFICATION/
+│   ├── PPK-CORE-001.md
+│   ├── ARCHITECTURE.md
+│   ├── KNOWLEDGE-MODEL.md
+│   ├── PROVENANCE.md
+│   ├── VERIFICATION.md
+│   ├── SEMANTIC-GRAPH.md
+│   ├── AI-SAFETY.md
+│   └── GOVERNANCE.md
+│
+├── schemas/
+│   ├── knowledge.schema.json
+│   ├── research.schema.json
+│   ├── dataset.schema.json
+│   ├── evidence.schema.json
+│   ├── contributor.schema.json
+│   └── provenance.schema.json
+│
+├── core/
+│   ├── identity/
+│   ├── knowledge/
+│   ├── provenance/
+│   ├── verification/
+│   ├── relationships/
+│   └── versioning/
+│
+├── services/
+│   ├── api/
+│   ├── search/
+│   ├── research/
+│   ├── datasets/
+│   ├── notebook/
+│   ├── community/
+│   └── moderation/
+│
+├── intelligence/
+│   ├── agents/
+│   ├── retrieval/
+│   ├── synthesis/
+│   ├── classification/
+│   ├── reasoning/
+│   ├── evaluation/
+│   └── providers/
+│
+├── knowledge/
+│   ├── mathematics/
+│   ├── natural-sciences/
+│   ├── engineering/
+│   ├── technology/
+│   ├── medicine/
+│   ├── social-sciences/
+│   ├── humanities/
+│   ├── arts/
+│   └── interdisciplinary/
+│
+├── research/
+│   ├── papers/
+│   ├── experiments/
+│   ├── discoveries/
+│   ├── hypotheses/
+│   ├── replication/
+│   └── notebooks/
+│
+├── datasets/
+├── media/
+├── sdk/
+├── web/
+├── playground/
+├── documentation/
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── security/
+│   ├── performance/
+│   └── fixtures/
+│
+├── infrastructure/
+│   ├── docker/
+│   ├── deployment/
+│   ├── monitoring/
+│   └── backup/
+│
+└── .github/
+    ├── workflows/
+    ├── ISSUE_TEMPLATE/
+    ├── PULL_REQUEST_TEMPLATE.md
+    └── dependabot.yml
+```
+The knowledge/ directory should contain curated seed material, not become a dumping ground for unstructured user submissions. Community contributions should enter through the knowledge service and its validation process.
+
+5. Universal knowledge data model
+
+The knowledge object is the most important data structure in PPK.
+
+Proposed first version:
+```json
+{
+  "id": "ppk:knowledge/example-001",
+  "type": "concept",
+  "title": "Example Knowledge Record",
+  "description": "A structured knowledge entry.",
+  "domain": ["science"],
+  "authors": [],
+  "created_at": "2026-12-10T00:00:00Z",
+  "version": "1.0.0",
+  "sources": [],
+  "evidence": [],
+  "relationships": [],
+  "verification": {
+    "status": "unverified",
+    "reviews": []
+  },
+  "provenance": {
+    "origin": "contributor_submission",
+    "derived_from": []
+  },
+  "license": {
+    "identifier": "CC-BY-4.0"
+  },
+  "visibility": "public"
+}
+```
+Standard knowledge classifications
+
+Classification	Meaning
+Established	Supported by strong evidence and accepted standards
+Evidence-supported	Backed by documented evidence
+Under review	Awaiting evaluation
+Hypothesis	Proposed but not established
+Disputed	Credible conflicting evidence exists
+Unverified	Insufficient evidence
+Superseded	Replaced by newer knowledge
+Retracted	Withdrawn with documented reasons
+
+These classifications describe the state of evidence, not the intrinsic importance of an idea.
+
+Licensing strategy
+
+PPK itself should use a permissive software license such as Apache-2.0.
+
+Knowledge content should have explicit, per-item licensing. CC BY 4.0 is a reasonable default for original contributions where contributors have the rights to license the material.
+
+Third-party material must retain its actual license and attribution. Public accessibility does not automatically mean public-domain ownership.
+
+6. PPK Intelligence Engine
+
+This is where PPK becomes particularly interesting.
+
+I propose a set of specialized AI capabilities rather than one unrestricted chatbot.
+
+PPK Intelligence
+
+PROPOSED INTELLIGENCE SUBSYSTEM
+
+Knowledge Finder
+
+Semantic discovery and retrieval.
+
+Knowledge Synthesizer
+
+Connect and explain information.
+
+Research Assistant
+
+Research and experiment support.
+
+Evidence Analyst
+
+Evaluate sources and conflicts.
+
+Graph Intelligence
+
+Discover relationships.
+
+Research Notebook AI
+
+Organize and interpret experiments.
+
+AI execution pipeline
+
+User Question
+     |
+Intent Recognition
+     |
+Knowledge Retrieval
+     |
+Source & Evidence Inspection
+     |
+Cross-Reference Analysis
+     |
+AI Reasoning
+     |
+Citation Validation
+     |
+Answer + Evidence + Limitations
+
+AI-generated contributions must be labeled as AI-assisted. The system should never fabricate citations, silently rewrite verified research or independently grant verification status.
+
+7. Research Notebook — a major PPK feature
+
+I recommend treating the notebook as a first-class subsystem, not a secondary feature.
+
+It should support:
+
+* Research notes and discussions.
+* Mathematical formulas.
+* Python code and execution records.
+* Data analysis and visualizations.
+* Experiment configurations.
+* Images, videos and attachments.
+* Research references.
+* Collaborative workspaces.
+* Reproducibility records.
+* AI-assisted analysis.
+* Export to Markdown, PDF and structured research formats.
+
+A notebook should be able to publish selected results as PPK knowledge records while retaining the original research history.
+
+This creates a bridge between discovery and permanent public knowledge.
+
+8. Governance and openness
+
+Open access must not mean uncontrolled publishing.
+
+PPK should allow anyone to read public knowledge and submit contributions, subject to transparent safeguards.
+
+Proposed governance:
+
+* Contributors retain attribution.
+* Moderators handle spam, abuse and harmful submissions.
+* Experts can review specialist research.
+* Editors maintain taxonomies and documentation.
+* Corrections remain visible in revision history.
+* Disputes have documented resolution processes.
+* Appeals are available.
+* No contributor can secretly rewrite another person’s research history.
+
+Privacy-sensitive, copyrighted, confidential and legally restricted material must not be published merely because PPK is open.
+
+9. Development roadmap
+
+I recommend six development phases.
+
+* Phase 0 — Invention and specification
+    Current phase
+    * Establish PPK identity and principles.
+    * Define knowledge objects and schemas.
+    * Define provenance and verification.
+    * Establish repository architecture.
+    * Define governance and licensing.
+* Phase 1 — PPK Core Foundation
+    * Knowledge identity engine.
+    * Knowledge record CRUD.
+    * PostgreSQL database.
+    * Version history.
+    * Provenance tracking.
+    * JSON schema validation.
+    * Initial API.
+* Phase 2 — Public Knowledge Portal
+    * Website and landing page.
+    * Knowledge explorer.
+    * Search and filtering.
+    * Knowledge detail pages.
+    * Contributor profiles.
+    * Submission and review workflow.
+* Phase 3 — Research Infrastructure
+    * Research notebooks.
+    * Experiment records.
+    * Dataset management.
+    * Citation management.
+    * Reproducibility records.
+    * Multimedia documentation.
+* Phase 4 — Intelligence Infrastructure
+    * Semantic search.
+    * Retrieval-augmented generation.
+    * Knowledge graph.
+    * AI research assistant.
+    * Cross-domain synthesis.
+    * Evidence and contradiction analysis.
+* Phase 5 — Global Knowledge Ecosystem
+    * Public API and SDK.
+    * External integrations.
+    * Federated knowledge repositories.
+    * Community governance.
+    * Multilingual knowledge access.
+    * Mobile applications.
+    * Long-term archival infrastructure.
+
+10. Initial implementation plan
+
+The first release should be called PPK Core Alpha 0.1.0.
+
+I would prioritize these deliverables:
+
+Priority	Deliverable	Acceptance condition
+P0	Repository foundation	Documented and reproducible
+P0	Knowledge schema	Validated with automated tests
+P0	Knowledge identity	Unique, persistent identifiers
+P0	Knowledge API	Create, read, update and version
+P0	Provenance engine	Traceable origin and revisions
+P1	Evidence registry	Sources and verification states
+P1	Search	Full-text and metadata search
+P1	Public website	Browse and inspect knowledge
+P2	AI integration	Citation-grounded answers
+P2	Notebook	Research records and exports
+
+Initial API design
+
+/api/v1/
+│
+├── knowledge/
+│   ├── POST   /
+│   ├── GET    /
+│   ├── GET    /{id}
+│   ├── PATCH  /{id}
+│   └── GET    /{id}/versions
+│
+├── provenance/
+│   └── GET    /{id}
+│
+├── evidence/
+│   ├── POST   /
+│   └── GET    /{id}
+│
+├── research/
+│   ├── POST   /
+│   └── GET    /{id}
+│
+├── search/
+│   └── GET    /
+│
+├── graph/
+│   └── GET    /{id}/relationships
+│
+└── intelligence/
+    ├── POST   /ask
+    ├── POST   /synthesize
+    └── POST   /analyze
+
+First implementation sequence
+
+* Create repository and branch protection.
+* Commit foundational documentation.
+* Implement JSON schemas.
+* Build core knowledge models.
+* Implement persistent storage.
+* Build identity and provenance services.
+* Implement the knowledge API.
+* Add automated testing and CI.
+* Build the first public explorer.
+* Integrate AI only after retrieval and provenance work correctly.
+
+First release quality gates
+
+PPK Core Alpha must demonstrate:
+
+* No duplicate knowledge IDs.
+* Invalid records are rejected.
+* Every revision has a traceable history.
+* Source attribution survives updates.
+* Unverified information is clearly labeled.
+* Search results link to original records.
+* AI responses expose supporting sources.
+* Tests run automatically on pull requests.
+* Backups can be restored.
+* Public submissions cannot execute arbitrary code.
+
+11. What makes PPK genuinely different?
+
+My strongest recommendation is to make knowledge provenance and knowledge evolution the two defining inventions.
+
+Consider this scenario:
+
+A researcher publishes a hypothesis. Another researcher tests it. A third discovers contradictory evidence. An AI system identifies a connection to an older scientific discovery. A fourth researcher reproduces the experiment.
+
+Ordinary publishing platforms would store separate documents.
+
+PPK should connect all these events into a single traceable knowledge history.
+
+flowchart TD
+ A["Original Discovery"] --> B["Published Knowledge"]
+ B --> C["Independent Research"]
+ C --> D["Experimental Evidence"]
+ D --> E["Independent Replication"]
+ E --> F["Updated Knowledge"]
+ F --> G["New Relationships"]
+ G --> H["New Research Opportunities"]
+ H --> I["Further Discoveries"]
+
+That is the deeper invention: a public knowledge system that preserves not just what humanity knows, but how humanity came to know it and how that knowledge changes.
+
+12. Initial repository documentation package
+
+I would establish these documents as the first official project specifications:
+
+Document	Identifier	Purpose
+Core invention specification	PPK-CORE-001	Defines the complete system
+Knowledge architecture	PPK-ARCH-001	Technical architecture
+Knowledge object standard	PPK-KOS-001	Universal knowledge format
+Provenance protocol	PPK-PROV-001	Origin and history
+Verification protocol	PPK-VER-001	Evidence and validation
+Intelligence specification	PPK-AI-001	AI architecture
+Research notebook specification	PPK-NOTE-001	Research environment
+Governance charter	PPK-GOV-001	Community and decision-making
+API specification	PPK-API-001	Public interfaces
+Security specification	PPK-SEC-001	Privacy, security and abuse prevention
+
+These identifiers are proposed PPK standards and should be versioned as they evolve.
+
+13. Repository establishment status
+
+GitHub: auraecosystem/PPK
+
+Not yet created
+
+I checked the connected Aura Ecosystem GitHub account. The repository lookup returned 404, so I cannot confirm an existing repository.
+
+The available GitHub connection supports repository content and branch operations, but does not expose a repository-creation action in this session. I have therefore not claimed to have created or committed anything.
+
+Target: github.com/auraecosystem/PPK⁠￼
+
+Once the repository exists, the initial delivery should use a dedicated branch:
+
+main
+  |
+  └── feat/ppk-foundation
+         |
+         ├── README.md
+         ├── SPECIFICATION/
+         ├── schemas/
+         ├── documentation/
+         ├── ROADMAP.md
+         └── .github/workflows/
+
+No automatic merging into main.
+
+14. Long-term vision
+
+Eventually, PPK should become an infrastructure that can serve:
+
+* Universities and independent researchers.
+* Schools and educational institutions.
+* Scientists and inventors.
+* Software and AI developers.
+* Libraries and archives.
+* Research laboratories.
+* Governments and public institutions.
+* Independent knowledge communities.
+* AI systems that need reliable, structured knowledge.
+
+The public knowledge layer should remain open, while private research workspaces, confidential information and restricted datasets retain appropriate access controls.
+
+My final architectural recommendation: PPK should be built as an independent ecosystem, but designed for interoperability with other Aura projects, including LAMIS and NeuroMindAI. Integration should happen through documented APIs and adapters, never through hidden dependencies.
+
+15. The immediate execution decision
+
+One important choice remains before implementation: how to establish the repository.
+
+PPK initial delivery
+
+Create a new public auraecosystem/PPK repository.
+
+I will create the repository myself and provide its link.
+
+Development delivery policy
+
+Dedicated feature branch, tested changes and pull request. No automatic merge.
+
+Dedicated development branch, no pull request yet.
+
+Confirm PPK execution
+
+PPK’s ultimate ambition: Make humanity’s collective knowledge a living, interconnected, continuously improving public resource. 🌍🚀
