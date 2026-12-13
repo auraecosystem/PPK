@@ -479,7 +479,13 @@ def create_app(
             if expires_at and datetime.fromisoformat(expires_at.replace("Z", "+00:00")) <= datetime.now(timezone.utc):
                 raise HTTPException(status_code=422, detail={"code": "credential_expiry_must_be_future"})
             new_id = str(uuid.uuid4())
-            connection.execute("UPDATE api_credentials SET revoked_at = ? WHERE credential_id = ?", (now, credential_id))
+            rotation_update = connection.execute(
+                "UPDATE api_credentials SET revoked_at = ? WHERE credential_id = ? AND revoked_at IS NULL",
+                (now, credential_id),
+            )
+            if rotation_update.rowcount != 1:
+                connection.rollback()
+                raise HTTPException(status_code=409, detail={"code": "credential_already_revoked"})
             connection.execute(
                 "INSERT INTO api_credentials (credential_id, token_sha256, subject, role, contributor_id, created_at, expires_at, revoked_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)",
                 (new_id, digest, old["subject"], old["role"], old["contributor_id"], now, expires_at, principal.subject),
@@ -685,7 +691,7 @@ def create_app(
         record: dict[str, Any],
         response: Response,
         expected_revision: int = Query(ge=1),
-        principal: AuthPrincipal = Depends(require_role(token_records, "contributor")),
+        principal: AuthPrincipal = Depends(require_role(active_token_records, "contributor")),
     ) -> dict[str, Any]:
         if record.get("id") != record_id:
             raise HTTPException(status_code=400, detail={"code": "immutable_identifier"})
@@ -830,7 +836,7 @@ def create_app(
         contributor: dict[str, Any],
         response: Response,
         expected_revision: int = Query(ge=1),
-        principal: AuthPrincipal = Depends(require_role(token_records, "curator")),
+        principal: AuthPrincipal = Depends(require_role(active_token_records, "curator")),
     ) -> dict[str, Any]:
         if contributor.get("id") != contributor_id:
             raise HTTPException(status_code=400, detail={"code": "immutable_identifier"})
@@ -875,7 +881,7 @@ def create_app(
         }
 
     @app.post("/v1/sources", status_code=201, tags=["sources"])
-    def create_source(source: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(token_records, "contributor"))) -> dict[str, Any]:
+    def create_source(source: dict[str, Any], response: Response, principal: AuthPrincipal = Depends(require_role(active_token_records, "contributor"))) -> dict[str, Any]:
         validate_source(source)
         now = utc_now()
         payload = json.dumps(source, ensure_ascii=False, sort_keys=True)
@@ -972,7 +978,7 @@ def create_app(
         source: dict[str, Any],
         response: Response,
         expected_revision: int = Query(ge=1),
-        principal: AuthPrincipal = Depends(require_role(token_records, "contributor")),
+        principal: AuthPrincipal = Depends(require_role(active_token_records, "contributor")),
     ) -> dict[str, Any]:
         if source.get("id") != source_id:
             raise HTTPException(status_code=400, detail={"code": "immutable_identifier"})
