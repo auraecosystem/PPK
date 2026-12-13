@@ -201,7 +201,7 @@ def create_app(
 
     app = FastAPI(
         title="Project Public Knowledge API",
-        version="0.5.0",
+        version="0.6.0",
         description=(
             "PPK Core Alpha API for public, versioned knowledge records and evidence sources. "
             "Verification labels describe review state; they are not guarantees of truth."
@@ -335,7 +335,7 @@ def create_app(
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "ppk-api", "version": "0.5.0"}
+        return {"status": "ok", "service": "ppk-api", "version": "0.6.0"}
 
     @app.get("/v1/provenance/events", tags=["provenance"])
     def list_provenance_events(limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0)) -> dict[str, Any]:
@@ -546,7 +546,7 @@ def create_app(
                 "INSERT INTO knowledge_revisions (id, revision, record_json, recorded_at) VALUES (?, ?, ?, ?)",
                 (record_id, next_revision, payload, now),
             )
-            append_provenance_event(connection, subject_id=record_id, revision=next_revision, event_type="knowledge.revised", record=record, timestamp=now)
+            append_provenance_event(connection, subject_id=record_id, revision=next_revision, event_type="knowledge.revised", record=record, timestamp=now, actor=principal)
             connection.commit()
         response.headers["ETag"] = f'"{next_revision}"'
         return {
