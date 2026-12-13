@@ -32,12 +32,26 @@ This roadmap describes intended work. A phase is complete only when its acceptan
 - [x] Preserve source revision history and reject stale updates.
 - [x] Provide basic lexical search with domain and type filters.
 - [x] Document search semantics and current limitations.
-- [ ] Link source registry IDs to evidence entries with referential integrity.
+- [ ] Link source registry IDs to evidence entries with runtime referential integrity.
 - [ ] Add full-text indexing and relevance ranking.
 - [ ] Add authentication, authorization, abuse controls, and rate limiting.
 - [ ] Introduce a production PostgreSQL adapter and managed migrations.
 
 **Exit criteria:** Public source metadata can be inspected and revised; public knowledge can be found with documented lexical search. Production deployment and trust controls are not implied by this development milestone.
+
+## Phase 2.1 — Contributor identity contract
+
+**Goal:** Establish stable, portable contributor attribution before implementing account security.
+
+- [x] Publish a JSON Schema for PPK contributor identities.
+- [x] Define stable `ppk:contributor/...` identifiers and author-record usage.
+- [x] Document identity, privacy, and verification boundaries.
+- [x] Add automated valid/invalid contributor schema tests.
+- [ ] Implement contributor persistence and revision history.
+- [ ] Link contributor identities to knowledge authors, reviews, and provenance events.
+- [ ] Add consent-based identity verification and account authentication.
+
+**Exit criteria:** The identity data contract is validated and documented. This increment does not claim authenticated accounts or verified identity ownership.
 
 ## Phase 3 — Public knowledge portal
 
