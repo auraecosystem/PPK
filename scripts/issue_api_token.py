@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import secrets
+from datetime import datetime
 
 
 def main() -> None:
@@ -19,6 +20,13 @@ def main() -> None:
         parser.error("--contributor-id is required for the contributor role")
     if args.contributor_id and not args.contributor_id.startswith("ppk:contributor/"):
         parser.error("--contributor-id must use ppk:contributor/...")
+    if args.expires_at:
+        try:
+            expiry = datetime.fromisoformat(args.expires_at.replace("Z", "+00:00"))
+        except ValueError:
+            parser.error("--expires-at must be a valid ISO-8601 timestamp")
+        if expiry.tzinfo is None:
+            parser.error("--expires-at must include a timezone")
     token = secrets.token_urlsafe(32)
     record = {
         "token_sha256": hashlib.sha256(token.encode("utf-8")).hexdigest(),
