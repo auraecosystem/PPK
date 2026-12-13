@@ -10,14 +10,14 @@ import json
 import os
 import re
 import sqlite3
-
-import psycopg
-from psycopg.rows import dict_row
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+
+import psycopg
+from psycopg.rows import dict_row
 
 from fastapi import FastAPI, HTTPException, Query, Response
 from jsonschema import Draft202012Validator, FormatChecker
@@ -39,7 +39,10 @@ class PostgresConnection:
     def __init__(self, url: str):
         self.raw = psycopg.connect(url.replace("postgres://", "postgresql://", 1), row_factory=dict_row)
     def execute(self, statement: str, parameters: tuple[Any, ...] = ()) -> Any:
-        statement = statement.replace("BEGIN IMMEDIATE", "BEGIN").replace("?", "%s")
+        if statement.strip().upper() == "BEGIN IMMEDIATE":
+            # psycopg starts a transaction automatically on the first statement.
+            return self.raw.execute("SELECT 1")
+        statement = statement.replace("?", "%s")
         return self.raw.execute(statement, parameters)
     def commit(self) -> None:
         self.raw.commit()
