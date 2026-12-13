@@ -307,7 +307,7 @@ class PostgresPersistenceTests(unittest.TestCase):
     def tearDown(self):
         self.client.__exit__(None, None, None)
     def test_postgres_migrations_and_knowledge_lifecycle(self):
-        self.assertEqual(self.client.get("/health").json()["version"], "0.4.0")
+        self.assertEqual(self.client.get("/health").json()["version"], "0.5.0")
         record = KnowledgeApiTests.record(self)
         self.assertEqual(self.client.post("/v1/knowledge", json=record).status_code, 201)
         changed = dict(record)
