@@ -579,7 +579,7 @@ A researcher publishes a hypothesis. Another researcher tests it. A third discov
 Ordinary publishing platforms would store separate documents.
 
 PPK should connect all these events into a single traceable knowledge history.
-
+```mermaid
 flowchart TD
  A["Original Discovery"] --> B["Published Knowledge"]
  B --> C["Independent Research"]
@@ -589,7 +589,7 @@ flowchart TD
  F --> G["New Relationships"]
  G --> H["New Research Opportunities"]
  H --> I["Further Discoveries"]
-
+```
 That is the deeper invention: a public knowledge system that preserves not just what humanity knows, but how humanity came to know it and how that knowledge changes.
 
 12. Initial repository documentation package
@@ -672,5 +672,4 @@ Dedicated feature branch, tested changes and pull request. No automatic merge.
 Dedicated development branch, no pull request yet.
 
 Confirm PPK execution
-
-PPK’s ultimate ambition: Make humanity’s collective knowledge a living, interconnected, continuously improving public resource. 🌍🚀
+[](https://chatgpt.com/s/i_6b1e845c14e08191bc0ffac8470b62d2)
