@@ -94,6 +94,11 @@ class KnowledgeApiTests(unittest.TestCase):
         denied = client.post("/v1/knowledge", json=record)
         self.assertEqual(denied.status_code, 403)
         self.client.post("/v1/contributors", json=self.contributor())
+        malformed = self.record()
+        malformed["authors"] = [None]
+        invalid = client.post("/v1/knowledge", json=malformed)
+        self.assertEqual(invalid.status_code, 422)
+        self.assertEqual(invalid.json()["detail"]["code"], "invalid_knowledge_record")
         record["authors"][0]["identifier"] = contributor_id
         accepted = client.post("/v1/knowledge", json=record)
         self.assertEqual(accepted.status_code, 201)
@@ -104,18 +109,18 @@ class KnowledgeApiTests(unittest.TestCase):
     def test_expired_token_is_rejected(self):
         expired_token = "ppk-test-expired-token"
         config = [{"token_sha256": hashlib.sha256(expired_token.encode()).hexdigest(), "subject": "test:expired", "role": "admin", "expires_at": "2000-01-01T00:00:00Z"}]
-        expired = TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {expired_token}"})
-        response = expired.post("/v1/knowledge", json=self.record())
-        self.assertEqual(response.status_code, 401)
-        self.assertEqual(response.json()["detail"]["code"], "expired_bearer_token")
+        with TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {expired_token}"}) as expired:
+            response = expired.post("/v1/knowledge", json=self.record())
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(response.json()["detail"]["code"], "expired_bearer_token")
 
     def test_reader_cannot_manage_contributor_registry(self):
         reader_token = "ppk-test-reader-curator"
         config = [{"token_sha256": hashlib.sha256(reader_token.encode()).hexdigest(), "subject": "test:reader", "role": "reader"}]
-        reader = TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {reader_token}"})
-        response = reader.post("/v1/contributors", json=self.contributor())
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.json()["detail"]["code"], "insufficient_role")
+        with TestClient(create_app(self.database_path, auth_tokens=config), headers={"Authorization": f"Bearer {reader_token}"}) as reader:
+            response = reader.post("/v1/contributors", json=self.contributor())
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json()["detail"]["code"], "insufficient_role")
 
     def test_auth_me_returns_credential_principal(self):
         response = self.client.get("/v1/auth/me")
