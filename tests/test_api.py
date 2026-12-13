@@ -160,6 +160,14 @@ class KnowledgeApiTests(unittest.TestCase):
         self.assertEqual(old_client.get("/v1/auth/me").status_code, 401)
         self.assertEqual(new_client.get("/v1/auth/me").status_code, 200)
 
+    def test_invalid_managed_credential_configuration_returns_422(self):
+        response = self.client.post(
+            "/v1/auth/credentials",
+            json={"subject": "service:bad-expiry", "role": "reader", "expires_at": "2030-01-01T00:00:00"},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"]["code"], "invalid_credential")
+
     def test_non_admin_cannot_manage_credentials(self):
         reader_token = "ppk-test-credential-reader"
         config = [{"token_sha256": hashlib.sha256(reader_token.encode()).hexdigest(), "subject": "test:reader", "role": "reader"}]
