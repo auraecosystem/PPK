@@ -160,6 +160,75 @@ class KnowledgeApiTests(unittest.TestCase):
         self.assertEqual(old_client.get("/v1/auth/me").status_code, 401)
         self.assertEqual(new_client.get("/v1/auth/me").status_code, 200)
 
+    def test_managed_contributor_and_curator_credentials_can_use_write_routes(self):
+        contributor = self.contributor()
+        self.assertEqual(self.client.post("/v1/contributors", json=contributor).status_code, 201)
+
+        contributor_issued = self.client.post(
+            "/v1/auth/credentials",
+            json={
+                "subject": "managed:contributor",
+                "role": "contributor",
+                "contributor_id": contributor["id"],
+            },
+        )
+        self.assertEqual(contributor_issued.status_code, 201)
+        contributor_client = TestClient(
+            self.client.app,
+            headers={"Authorization": f"Bearer {contributor_issued.json()['token']}"},
+        )
+        source = self.source()
+        created_source = contributor_client.post("/v1/sources", json=source)
+        self.assertEqual(created_source.status_code, 201)
+        changed_source = dict(source)
+        changed_source["title"] = "Updated by managed contributor"
+        updated_source = contributor_client.put(
+            f"/v1/sources/{source['id']}?expected_revision=1",
+            json=changed_source,
+        )
+        self.assertEqual(updated_source.status_code, 200)
+
+        curator_issued = self.client.post(
+            "/v1/auth/credentials",
+            json={"subject": "managed:curator", "role": "curator"},
+        )
+        self.assertEqual(curator_issued.status_code, 201)
+        curator_client = TestClient(
+            self.client.app,
+            headers={"Authorization": f"Bearer {curator_issued.json()['token']}"},
+        )
+        changed_contributor = dict(contributor)
+        changed_contributor["display_name"] = "Updated by managed curator"
+        updated_contributor = curator_client.put(
+            f"/v1/contributors/{contributor['id']}?expected_revision=1",
+            json=changed_contributor,
+        )
+        self.assertEqual(updated_contributor.status_code, 200)
+
+    def test_concurrent_rotation_has_single_winner(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        issued = self.client.post(
+            "/v1/auth/credentials",
+            json={"subject": "service:concurrent-rotate", "role": "reader"},
+        )
+        self.assertEqual(issued.status_code, 201)
+        credential_id = issued.json()["credential"]["id"]
+        barrier = Barrier(2)
+
+        def rotate():
+            client = TestClient(
+                self.client.app,
+                headers={"Authorization": f"Bearer {self.token}"},
+            )
+            barrier.wait()
+            return client.post(f"/v1/auth/credentials/{credential_id}/rotate", json={}).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            statuses = sorted(executor.map(lambda _: rotate(), range(2)))
+        self.assertEqual(statuses, [200, 409])
+
     def test_invalid_managed_credential_configuration_returns_422(self):
         response = self.client.post(
             "/v1/auth/credentials",
